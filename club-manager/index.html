@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Club Manager</title>
+<meta name="claude:search" content="Club Manager, prototype d'application de gestion de club de rugby amateur, avec des comptes staff, joueurs et bureau du club (trésorerie, partenariats, secrétariat, matériel). Le staff suit la disponibilité, les blessures, le protocole commotion, compose la feuille de match, suit le calendrier et les résultats de la saison ; les joueurs répondent au point hebdomadaire, signalent un pépin et suivent leur reprise. Interface verte façon tableau de vestiaire, données fictives de démonstration.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, clair, outil de bord de terrain, rien de clinique
+   IDEA: le tableau du vestiaire du vendredi soir, maillots numérotés
+   PICTURE: la grille des maillots colorée par statut, la feuille de match à 23 cases
+   COLOUR: vert profond du terrain, blanc, orange reprise, rouge indispo
+   TYPE: Barlow Condensed pour numéros et titres, Barlow pour le texte
+   LAYOUT: barre d'app verte, onglets, contenu en colonne, tiroir à droite */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1a16);--ink:light-dark(#10221b,#e8f1ec);--mute:light-dark(#566861,#9db2a8);--line:light-dark(#dbe4df,#26392f);--deep:#0f3d2e;--card:light-dark(#f4f8f6,#13251e);--rep:light-dark(#fff1e0,#3a2a14);--repk:light-dark(#b8600a,#f2a64a);--out:light-dark(#fde8e8,#3b1b1b);--outk:light-dark(#b42f2f,#ef7a7a);--okk:light-dark(#22784a,#7fd6a5);--acc:#2e8b57;--onDeep:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.big{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h2{font-size:32px;margin:0 0 6px}h3{font-size:24px}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+button,input,select,textarea{font:inherit;font-size:16px}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px}
+button.pri{background:var(--deep);color:#fff;border-color:var(--deep)}button.dang{color:var(--outk)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #f2b134;outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink)}
+label{display:block;margin:12px 0 4px;font-weight:500}
+.ck{display:flex;gap:10px;align-items:center;font-weight:400;min-height:44px;margin:4px 0}.ck input{width:22px;height:22px;min-height:0}
+.small{font-size:13px;color:var(--mute)}.muted{color:var(--mute)}
+.box{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
+.tag{display:inline-block;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--card);border:1px solid var(--line)}
+.t-ok{color:var(--okk)}.t-rep{color:var(--repk)}.t-out{color:var(--outk)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:var(--onDeep);border-bottom:5px solid var(--acc)}
+.top .brandrow{display:flex;align-items:center;gap:14px}.logo{width:56px;height:56px;border-radius:50%;object-fit:contain;background:#fff;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.35)}.login .logo{width:96px;height:96px}
+.top .card button.pri{background:var(--deep);color:var(--onDeep);border-color:var(--deep)}
+.top h1{font-size:clamp(30px,4.5vw,46px)}
+.top .sub{color:var(--onDeep);opacity:.85;margin:4px 0 0}
+.top button{background:transparent;color:var(--onDeep);border-color:currentColor}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px max(4vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.tabs button{flex:none;border:0;background:transparent}
+.tabs button[aria-current=true]{background:var(--deep);color:var(--onDeep)}
+.badge{display:inline-block;min-width:20px;border-radius:999px;background:var(--outk);color:#fff;font-size:12px;padding:0 6px;margin-left:6px}
+.login .card{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px}
+.err{color:var(--outk);font-weight:600;min-height:1.5em}
+</style>
+<div id="app"><header class="band top"><div class="wrap"><h1>Club Manager</h1><p class="sub">Chargement…</p></div></header></div>
+
+<style>
+.counts{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 18px}
+.cnt{border-radius:14px;padding:12px 18px;flex:1 1 160px;background:var(--card);border:1px solid var(--line)}
+.cnt b{font-family:"Barlow Condensed";font-size:42px;display:block;line-height:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:12px}
+.p{text-align:left;border-radius:14px;padding:12px 14px;min-height:118px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);background:var(--bg);transition:transform .15s}
+.p:hover{transform:translateY(-2px)}
+.p.rep{background:var(--rep)}.p.out{background:var(--out)}
+.p .num{font-size:38px;color:var(--okk)}.p .nm{font-weight:600}
+.pill{font-size:13px;font-weight:600;margin-top:auto}
+.rep .pill{color:var(--repk)}.out .pill{color:var(--outk)}.ok .pill{color:var(--okk)}
+.warn{font-size:13px;color:var(--repk)}
+.filt button[aria-pressed=true]{background:var(--deep);color:#fff}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
+.slot{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card)}
+.slot .num{font-size:28px;color:var(--acc)}
+.slot.bad{border-color:var(--outk);background:var(--out)}
+.fbars{display:flex;gap:6px;align-items:flex-end;height:64px;margin-top:8px}
+.fbars i{flex:1;background:var(--okk);border-radius:4px 4px 0 0;opacity:.85}.fbars i.lo{background:var(--repk)}
+.steps{list-style:none;padding:0;margin:8px 0}
+.status{border-radius:18px;padding:20px;border:1px solid var(--line)}
+.status.ok{background:var(--card)}.status.rep{background:var(--rep)}.status.out{background:var(--out)}
+.status .big{font-size:40px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
+.msg{display:flex;gap:12px;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
+.msg.unread b{color:var(--okk)}
+.veil{position:fixed;inset:0;background:rgba(5,20,14,.45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+.veil.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(460px,100%);background:var(--bg);border-left:1px solid var(--line);transform:translateX(100%);transition:transform .25s;overflow-y:auto;padding:22px;z-index:21}
+.drawer.on{transform:none}
+.clist{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:8px 0}
+.chead{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.2fr) 24px;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--bg);padding:12px 14px;min-height:52px}
+.chh{border-top:0;background:var(--card);min-height:0;padding:8px 14px;font-weight:600}
+.crow:first-of-type .chead{border-top:0}.crow.open .chead{background:var(--card)}.chead:hover{background:var(--card)}
+.c-s{font-weight:600;font-size:14px}.cbody{padding:0 14px 6px;background:var(--card)}.cbody .box{background:var(--bg)}
+@media(max-width:700px){.chead{grid-template-columns:minmax(0,1fr) 24px}.chead>span:not(.c-n):not(.c-x){grid-column:1}.c-x{grid-row:1;grid-column:2}.chh{display:none}}
+a.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;padding:0 14px;background:#1f8a4c;color:#fff;text-decoration:none;font-weight:600}
+.std td,.std th{padding:8px 6px;white-space:nowrap}.std .r{text-align:right;font-variant-numeric:tabular-nums}.std tr.me td{background:var(--card);font-weight:700}.std tr.cut td{border-bottom:2px solid var(--acc)}
+.av{display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;background:var(--deep);color:var(--onDeep);font-family:'Barlow Condensed',sans-serif;font-weight:700;flex:none}
+.p .who{display:flex;gap:10px;align-items:center}
+.compo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:18px;align-items:start}.compoimg{width:100%;aspect-ratio:1080/1350;border-radius:12px;background:var(--deep);display:block;opacity:.4;transition:opacity .3s}.compoimg.ready{opacity:1}@media(max-width:760px){.compo{grid-template-columns:1fr}}
+.entry{min-height:calc(100vh - 120px);display:grid;align-items:center}.entry-in{max-width:520px;margin:0 auto;text-align:center}.entry .card{text-align:left;background:var(--bg);color:var(--ink);border-radius:18px;padding:22px}.entry-mark{width:96px;color:var(--onDeep);opacity:.9}.entry-t{font-size:clamp(48px,9vw,84px);letter-spacing:-.01em;margin-top:8px}
+.top.login button[data-a=leaveclub]{color:var(--onDeep)}
+.meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;background:var(--okk)}.meter i.over{background:var(--outk)}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}.kcol{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.kcol h3{font-size:20px;margin-bottom:8px}.kcard{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;text-align:left;padding:10px;margin-bottom:8px;background:var(--bg);height:auto}.kcard[aria-expanded=true]{border-color:var(--deep);box-shadow:0 0 0 2px var(--deep)}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+</style>
+<div class="veil" id="veil"></div>
+<aside class="drawer" id="drawer" aria-label="Détail"></aside>
+<footer class="band foot"><div class="wrap">Prototype de test : club, joueurs et données entièrement fictifs, enregistrés seulement dans ce navigateur. Les délais commotion reprennent les règles fédérales FFR du secteur amateur publiées entre 2019 et 2023, à vérifier avec la version en vigueur. L'application ne décide jamais d'une reprise : seul le médecin l'autorise.</div></footer>
+
+<script>
+{
+const K='infirmerie-club-v6';
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const D=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n);return iso(d)};
+const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+const fmt=s=>s?parse(s).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}):'';
+const T=D(0);
+const nextDow=w=>{const d=parse(T);d.setDate(d.getDate()+((w-d.getDay()+7)%7||7));return iso(d)};
+const weekKey=()=>{const d=parse(T);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const POSTE=['','Pilier gauche','Talonneur','Pilier droit','2e ligne','2e ligne','3e ligne aile','3e ligne aile','N°8','Demi de mêlée','Ouvreur','Ailier gauche','Premier centre','Second centre','Ailier droit','Arrière'];
+const slotG=i=>(i<=8||(i>=16&&i<=19))?'av':'tq';
+const PN={PG:'Pilier gauche',TA:'Talonneur',PD:'Pilier droit',L2:'2e ligne',L3:'3e ligne aile',N8:'N°8',DM:'Demi de mêlée',OU:'Ouvreur',CE:'Centre',AI:'Ailier',AR:'Arrière'};
+const PAV=['PG','TA','PD','L2','L3','N8'],PTQ=['DM','OU','CE','AI','AR'];
+const REQ=[null,['PG'],['TA'],['PD'],['L2'],['L2'],['L3'],['L3'],['N8'],['DM'],['OU'],['AI'],['CE'],['CE'],['AI'],['AR'],['TA'],['PG'],['PD'],['L2','L3','N8'],['DM'],['OU','CE'],['AI','CE','AR'],null];
+const slotLab=i=>i<=15?POSTE[i]:'Remplaçant · '+(REQ[i]?REQ[i].map(k=>PN[k]).join(' / '):'tout poste');
+const DEFPV={1:['PG','PD'],2:['TA'],3:['PD','PG'],4:['L2'],5:['L2','L3'],6:['L3','N8'],7:['L3'],8:['N8','L3'],16:['TA','PG'],17:['PG','PD'],18:['L2'],19:['L3','N8'],9:['DM'],10:['OU','CE'],11:['AI','AR'],12:['CE'],13:['CE','AI'],14:['AI'],15:['AR','AI'],20:['DM'],21:['OU','CE'],22:['AI','AR']};
+const elig=(p,i)=>!REQ[i]||(p.pv||[]).some(k=>REQ[i].includes(k));
+const PAL=['Activité légère : marche, vélo d\'appartement','Course et exercices spécifiques au rugby','Entraînement sans contact','Entraînement complet sans contact, intensité normale'];
+
+function seed(){
+  const raw=[[1,'Kévin Le Gall','Pilier gauche','av',[4,4,5,4]],[2,'Yannick Tanguy','Talonneur','av',[4,3,4,4]],[3,'Mathieu Corre','Pilier droit','av',[2,3,3,4]],[4,'Erwan Kerdoncuff','2e ligne','av',[5,4,4,4]],[5,'Loïc Abgrall','2e ligne','av',[4,2,2,3]],[6,'Thomas Guéguen','3e ligne aile','av',[4,4,4,3]],[7,'Gaël Morvan','3e ligne aile','av',[4,1,1,2]],[8,'Baptiste Le Roux','N°8','av',[5,5,4,5]],[16,'Julien Cariou','Talonneur','av',[3,4,4,4]],[17,'Nicolas Prigent','Pilier','av',[4,4,3,4]],[18,'Romain Quéré','2e ligne','av',[4,3,2,2]],[19,'Pierre Le Bihan','3e ligne','av',[4,4,4,4]],[9,'Hugo Le Goff','Demi de mêlée','tq',[5,4,4,5]],[10,'Antoine Salaün','Ouvreur','tq',[4,4,4,3]],[11,'Florian Kervella','Ailier','tq',[4,5,4,4]],[12,'Maxime Cozian','Centre','tq',[2,3,4,4]],[13,'Clément Le Meur','Centre','tq',[4,4,5,4]],[14,'Samuel Bourhis','Ailier','tq',[3,1,1,1]],[15,'Dylan Jézéquel','Arrière','tq',[4,4,4,4]],[20,'Lucas Floch','Demi de mêlée','tq',[3,3,4,4]],[21,'Adrien Berthou','Ouvreur / centre','tq',[4,4,4,4]],[22,'Théo Madec','Ailier','tq',[5,4,4,4]]];
+  const rawR=[[1,'Alexis Pennec','Pilier gauche','av'],[2,'Benoît Ollivier','Talonneur','av'],[3,'Cyril Le Bras','Pilier droit','av'],[4,'Damien Riou','2e ligne','av'],[5,'Éric Moal','2e ligne','av'],[6,'Fabien Calvez','3e ligne aile','av'],[7,'Grégory Hamon','3e ligne aile','av'],[8,'Hervé Le Corre','N°8','av'],[16,'Jérémy Tréguer','Talonneur','av'],[17,'Kilian Boucher','Pilier','av'],[18,'Ludovic Le Moigne','2e ligne','av'],[19,'Morgan Créac’h','3e ligne','av'],[9,'Noé Lagadec','Demi de mêlée','tq'],[10,'Olivier Kerjean','Ouvreur','tq'],[11,'Paul Le Saux','Ailier','tq'],[12,'Quentin Nédélec','Centre','tq'],[13,'Rémi Picart','Centre','tq'],[14,'Steven Le Doaré','Ailier','tq'],[15,'Tanguy Bodénès','Arrière','tq'],[20,'Ulysse Guivarc’h','Demi de mêlée','tq'],[21,'Valentin Hélias','Ouvreur / centre','tq'],[22,'William Le Floc’h','Ailier','tq']];
+  const players=raw.map(([n,nom,po,g,f],i)=>({id:'p'+n,_t:'E1',_n:n,nom,po,g,f,pv:DEFPV[n],naiss:n===22?'2008-03-02':`${1994+(i%9)}-0${1+(i%9)}-1${i%9}`,pin:'0000'}))
+    .concat(rawR.map(([n,nom,po,g],i)=>({id:'r'+n,_t:'R',_n:n,nom,po,g,f:[3+(i%3===0?0:1),4,3+(i%2),4-(i%4===0?1:0)],pv:DEFPV[n],naiss:n===22?'2009-01-15':`${1990+(i%12)}-0${1+(i%9)}-2${i%8}`,pin:'0000'})));
+  const id=n=>'p'+n;
+  const cases=[
+    {id:uid(),pid:id(3),type:'bless',zone:'Épaule',motif:'Épaule, reprise du contact',g:'rep',date:D(-20),retour:D(5),closed:false},
+    {id:uid(),pid:id(5),type:'commo',zone:'Tête',motif:'Commotion en match',date:D(-8),u19:false,second:false,pal:[true,false,false,false],certif:false,closed:false},
+    {id:uid(),pid:id(7),type:'bless',zone:'Cheville',motif:'Entorse de la cheville',g:'out',date:D(-10),retour:D(34),closed:false},
+    {id:uid(),pid:id(18),type:'bless',zone:'Cuisse',motif:'Ischio-jambiers, incertain',g:'rep',date:D(-5),retour:'',closed:false},
+    {id:uid(),pid:id(12),type:'commo',zone:'Tête',motif:'Commotion à l\'entraînement',date:D(-23),u19:false,second:false,pal:[true,true,true,true],certif:false,closed:false},
+    {id:uid(),pid:id(14),type:'bless',zone:'Genou',motif:'Genou, en attente d\'IRM',g:'out',date:D(-6),retour:'',closed:false},
+    {id:uid(),pid:id(1),type:'bless',zone:'Poignet',motif:'Entorse du poignet',g:'out',date:D(-80),retour:D(-60),closed:true},
+    {id:uid(),pid:'r4',type:'bless',zone:'Épaule',motif:'Luxation de l\'épaule',g:'out',date:D(-15),retour:D(40),closed:false},
+    {id:uid(),pid:'r13',type:'bless',zone:'Mollet',motif:'Contracture au mollet',g:'rep',date:D(-4),retour:D(3),closed:false}
+  ];
+  const tue=nextDow(2),thu=nextDow(4),sun=nextDow(0);
+  const OPP=['AS Fictive','US Exemple','RC Modèle','Stade Imaginaire','Entente Démo','Olympique Test','CA Prototype'];
+  const off=[-84,-77,-70,-56,-49,-42,-28,-14,0,35,42,56,63,77];
+  const SC=[[24,10],[13,20],[31,7],[15,15],[22,18],[9,27],[28,12],null],SCR=[[17,12],[10,10],[25,5],[8,19],[20,13],[14,22],[30,0],null];
+  const events=[
+    {id:'e1',type:'entr',date:tue<sun?tue:add(tue,-7),heure:'19:30',lieu:'Stade municipal',adv:'',rsvp:{}},
+    {id:'e2',type:'entr',date:thu,heure:'19:30',lieu:'Stade municipal',adv:'',rsvp:{}},
+    {id:'e4',type:'seance',date:add(sun,1),heure:'19:00',lieu:'Club-house',adv:'',rsvp:{}}
+  ].filter(e=>e.date>=T);
+  off.forEach((o,k)=>{const adv=OPP[k%7],dom=k%2===0;events.push({id:'m'+(k+1),type:'match',j:k+1,comp:'Régionale 1 · Poule B',date:add(sun,o),heure:'15:00',heureR:'13:30',dom,adv,lieu:dom?'Domicile · Stade municipal':'Chez '+adv,score:k<8?SC[k]:null,scoreR:k<8?SCR[k]:null,rsvp:{}})});
+  for(const e of events)for(const p of players){if(e.date<T){e.rsvp[p.id]=(p._n*7+(e.j||0)+(p._t==='R'?3:0))%9===0?'non':'oui';continue}if(!['p20','p21','r11'].includes(p.id))e.rsvp[p.id]=['p13','r7'].includes(p.id)&&e.type==='match'?'non':'oui'}
+  const sheets={};
+  const SW=[[],['p21','r10'],['p18','r5'],[],['p21','r10','p17','r1'],['p19','r6'],[],['p18','r5','p22','r14']];
+  events.filter(e=>e.type==='match'&&e.date<T).forEach((m,k)=>{const sh={E1:{slots:Array(24).fill(''),pub:true},R:{slots:Array(24).fill(''),pub:true}};
+    for(const p of players){if(p._n<=23)sh[p._t].slots[p._n]=p.id}
+    const sw=SW[k%8]||[];for(let x=0;x<sw.length;x+=2){const a=sw[x],b=sw[x+1];for(const t of ['E1','R'])sh[t].slots=sh[t].slots.map(v=>v===a?'@':v===b?a:v).map(v=>v==='@'?b:v)}
+    sheets[m.id]=sh});
+  const wk=weekKey(),checks={[wk]:{}};
+  for(const p of players){if(['p20','p21','r11'].includes(p.id))continue;checks[wk][p.id]={forme:p.f[3],douleur:p.id==='p6'?'Genou droit':'',dispo:['p13','r7'].includes(p.id)?'non':'oui'}}
+  for(const p of players){delete p._t;delete p._n}
+  return {players,cases,events,checks,sheets,inbox:[
+    {id:uid(),at:D(0),txt:'Thomas Guéguen signale une douleur au genou droit (point du jeudi).',read:false},
+    {id:uid(),at:D(-1),txt:'Maxime Cozian a validé le palier 4 de sa reprise. En attente du certificat médical.',read:false}],relance:false};
+}
+let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!S||!S.players||!S.sheets||S.players.some(p=>'n' in p))S=seed();
+for(const p of S.players)if(!p.nomF){const k=p.nom.indexOf(' ');p.prenom=k>0?p.nom.slice(0,k):'';p.nomF=k>0?p.nom.slice(k+1):p.nom}
+S.players.forEach((p,i)=>{if(!p.tel)p.tel='06399800'+pad(i%100)});
+S.brand=S.brand||{name:'XV de démonstration',logo:'',c1:'',c2:''};S.brand.code=S.brand.code||'DEMO29';
+let clubIn=false;try{clubIn=localStorage.getItem('cm-club')===S.brand.code}catch(e){}
+S.staff=S.staff||[{id:'s1',nom:'Coach principal',role:'Entraîneur',login:'coach',pin:'1234'},{id:'s2',nom:'Entraîneur des avants',role:'Entraîneur adjoint',login:'avants',pin:'2222'}];
+S.partners=S.partners||[];S.mp=S.mp||{};S.sp=S.sp||'';
+S.admins=S.admins||[{id:'a1',nom:'Président',role:'pres',login:'president',pin:'4321'},{id:'a2',nom:'Trésorière',role:'tres',login:'tresorier',pin:'1111'},{id:'a3',nom:'Responsable partenariats',role:'spon',login:'partenaires',pin:'3333'},{id:'a4',nom:'Secrétaire',role:'secr',login:'secretaire',pin:'5555'},{id:'a5',nom:'Responsable matériel',role:'mat',login:'materiel',pin:'6666'},{id:'a6',nom:'Communication',role:'com',login:'com',pin:'7777'}];
+if(!S.partners.length){S.partners=[{id:'pa1',name:'Garage du Port',logo:'',url:''},{id:'pa2',name:'Boulangerie Le Fournil',logo:'',url:''},{id:'pa3',name:'Cabinet de kiné des Abers',logo:'',url:''},{id:'pa4',name:'Crêperie du Phare',logo:'',url:''},{id:'pa5',name:'Agence immobilière Iroise',logo:'',url:''}];S.sp='pa1'}
+const PST={pros:'Prospect',disc:'En discussion',sign:'Signé',paye:'Payé'};
+const CTR={vis:'Logo sur les visuels',app:'Encart dans l’appli',pan:'Panneau au stade',mai:'Logo sur le maillot',res:'Posts sur les réseaux'};
+S.partners.forEach((x,i)=>{if(x.st)return;const d=[['paye',1500,['vis','pan','mai']],['sign',600,['vis','app']],['paye',300,['pan']],['disc',800,['vis','res']],['pros',0,[]]][i%5];x.st=d[0];x.mt=d[1];x.ctr=d[2];x.contact=x.contact||'';x.fin=x.fin||D(120+i*30);x.notes=x.notes||''});
+const CATI=['Cotisations','Partenariats','Subventions','Buvette et événements','Autres recettes'],CATO=['Licences et affiliation','Arbitrage et frais de match','Déplacements','Matériel et équipements','Soins et pharmacie','Événements','Autres dépenses'];
+if(!S.fin){S.fin={tarif:150,budget:{'Cotisations':6600,'Partenariats':4000,'Subventions':3000,'Buvette et événements':2500,'Autres recettes':300,'Licences et affiliation':4200,'Arbitrage et frais de match':1800,'Déplacements':3500,'Matériel et équipements':2600,'Soins et pharmacie':900,'Événements':1500,'Autres dépenses':600},ops:[
+ {id:uid(),date:D(-95),lib:'Solde reporté de la saison précédente',cat:'Autres recettes',t:'in',m:2350},
+ {id:uid(),date:D(-90),lib:'Licences et affiliation, premier versement',cat:'Licences et affiliation',t:'out',m:2600},
+ {id:uid(),date:D(-80),lib:'Partenariat Garage du Port',cat:'Partenariats',t:'in',m:1500},
+ {id:uid(),date:D(-75),lib:'Jeux de maillots Réserve',cat:'Matériel et équipements',t:'out',m:980},
+ {id:uid(),date:D(-60),lib:'Subvention municipale',cat:'Subventions',t:'in',m:1800},
+ {id:uid(),date:D(-55),lib:'Car déplacement J3',cat:'Déplacements',t:'out',m:640},
+ {id:uid(),date:D(-42),lib:'Buvette match J5',cat:'Buvette et événements',t:'in',m:420},
+ {id:uid(),date:D(-40),lib:'Frais d’arbitrage J4 à J6',cat:'Arbitrage et frais de match',t:'out',m:390},
+ {id:uid(),date:D(-30),lib:'Partenariat Cabinet de kiné',cat:'Partenariats',t:'in',m:300},
+ {id:uid(),date:D(-21),lib:'Pharmacie et strapping',cat:'Soins et pharmacie',t:'out',m:215},
+ {id:uid(),date:D(-14),lib:'Car déplacement J8',cat:'Déplacements',t:'out',m:660},
+ {id:uid(),date:D(-10),lib:'Buvette match J7',cat:'Buvette et événements',t:'in',m:385}]};
+ S.cotis={};S.players.forEach((p,i)=>{const r=i%6;S.cotis[p.id]={du:150,v:r<3?150:r===3?75:r===4?50:0,mode:['CB','Chèque','Virement','Chèque','Espèces',''][r]}});
+ for(const p of S.players){const c=S.cotis[p.id];if(c.v)S.fin.ops.push({id:uid(),date:D(-70+(p.id.length*3)%40),lib:'Cotisation '+p.prenom+' '+p.nomF,cat:'Cotisations',t:'in',m:c.v})}}
+S.cotis=S.cotis||{};S.players.forEach(p=>{if(!S.cotis[p.id])S.cotis[p.id]={du:S.fin.tarif,v:0,mode:''}});
+if(!S.lic){S.lic={};S.players.forEach((p,i)=>S.lic[p.id]=i%7===0?'todo':i%5===0?'cours':'ok')}S.players.forEach(p=>{if(!S.lic[p.id])S.lic[p.id]='todo'});
+S.dl=S.dl||[{id:uid(),date:D(9),lib:'Dossier de subvention départementale',resp:'Secrétaire',done:false},{id:uid(),date:D(24),lib:'Réunion du comité directeur',resp:'Président',done:false},{id:uid(),date:D(45),lib:'Relance des cotisations impayées',resp:'Trésorière',done:false},{id:uid(),date:D(-5),lib:'Bilan financier de mi-saison',resp:'Trésorière',done:false},{id:uid(),date:D(150),lib:'Assemblée générale',resp:'Président',done:false}];
+S.inv=S.inv||[{id:uid(),cat:'Maillots',nom:'Jeu de maillots domicile Équipe 1',qte:1,min:1,etat:'Bon',pret:''},{id:uid(),cat:'Maillots',nom:'Jeu de maillots extérieur',qte:1,min:1,etat:'Usé',pret:''},{id:uid(),cat:'Maillots',nom:'Jeu de maillots Réserve',qte:1,min:1,etat:'Neuf',pret:''},{id:uid(),cat:'Ballons',nom:'Ballons de match',qte:4,min:6,etat:'Bon',pret:''},{id:uid(),cat:'Ballons',nom:'Ballons d’entraînement',qte:18,min:15,etat:'Usé',pret:''},{id:uid(),cat:'Entraînement',nom:'Boucliers de placage',qte:6,min:4,etat:'Bon',pret:''},{id:uid(),cat:'Entraînement',nom:'Plots et coupelles',qte:40,min:20,etat:'Bon',pret:''},{id:uid(),cat:'Soins',nom:'Trousse de pharmacie',qte:2,min:2,etat:'Bon',pret:''},{id:uid(),cat:'Soins',nom:'Rouleaux de strapping',qte:8,min:20,etat:'Neuf',pret:''},{id:uid(),cat:'Entraînement',nom:'Sac de ballons',qte:3,min:2,etat:'Bon',pret:'École de rugby jusqu’au 20 déc.'}];
+S.rcfg=S.rcfg||{on:true,canal:'wa',jour:'vendredi',heure:'12:00'};S.rlog=S.rlog||{};
+for(const p of S.players)if(!p.pv)p.pv=p.g==='av'?['L2','L3']:['CE','AI'];
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+let vue='poste',posteF='all',sqSort='nom',sqPoste='all';
+let ses=null,tab='',filtre='all',armed='',lerr='',flash='',sheetT='E1',seasonT='E1';
+const TEAMS={E1:'Équipe 1',R:'Réserve'},OTHER={E1:'R',R:'E1'};
+const hr=e=>e.type==='match'&&e.heureR?'Réserve '+esc(e.heureR)+' · Équipe 1 '+esc(e.heure):esc(e.heure);
+const blank=()=>({E1:{slots:Array(24).fill(''),pub:false},R:{slots:Array(24).fill(''),pub:false}});
+const shOf=id=>S.sheets[id]||(S.sheets[id]=blank());
+const sheetOf=t=>{const m=matchEv();return m?shOf(m.id)[t]:{slots:Array(24).fill(''),pub:false}};
+const convo=pid=>{const m=matchEv();if(!m)return null;const sh=S.sheets[m.id];if(!sh)return {t:null,pub:false};for(const t of ['E1','R']){if(sh[t].pub){const pos=sh[t].slots.indexOf(pid);if(pos>0)return {t,pos}}}return {t:null,pub:sh.E1.pub||sh.R.pub}};
+const pastM=()=>S.events.filter(e=>e.type==='match'&&e.date<T&&S.sheets[e.id]).sort((a,b)=>b.date.localeCompare(a.date));
+const hist=pid=>{let E1=0,R=0,last='';for(const m of pastM()){const sh=S.sheets[m.id];const t=sh.E1.slots.includes(pid)?'E1':sh.R.slots.includes(pid)?'R':'';if(t){if(!last)last=t;t==='E1'?E1++:R++}}return {E1,R,last}};
+const ORD=[...['PG','TA','PD','L2','L3','N8'],...['DM','OU','CE','AI','AR']];
+const byName=(a,b)=>a.nomF.localeCompare(b.nomF,'fr',{sensitivity:'base'})||a.prenom.localeCompare(b.prenom,'fr',{sensitivity:'base'});
+const lab=p=>p.nomF+' '+p.prenom;
+const byPos=(a,b)=>Math.min(...a.pv.map(k=>ORD.indexOf(k)),99)-Math.min(...b.pv.map(k=>ORD.indexOf(k)),99)||byName(a,b);
+const telF=t=>(t||'').replace(/\D/g,'').replace(/(\d{2})(?=\d)/g,'$1 ');
+const waNum=t=>{const d=(t||'').replace(/\D/g,'');return d.startsWith('0')?'33'+d.slice(1):d};
+const relMsg=p=>`Salut ${p.prenom}, petit rappel : le point de la semaine t'attend dans l'appli du club (3 questions, 20 secondes). Merci ! Le staff`;
+const LOGO_EX='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAADICAMAAACahl6sAAAAkFBMVEX2ZGladJ7O1OEBHU0mSoLzMzkgRHwADiLzO0P3fYGTob17kbOircb5naH6vsC+CxRUK1pXQWWyzeD8/PwAAAADMXLxBxEAKWoAAQLxEhvy6OvLCRLzJy+qtswAFDFyh6w2VorS2OT1R035qKoBI1X7x8hLZ5WImbj3Z2v6trf819fyGiOZqMP4iIz5lpm6xNayJUPdAAAAMHRSTlP//////////////////////////wD////////////////////////////////////cYJ/+AAAXxElEQVR42t1dCYOqvLkOoI7jzHy9t37AkQHZZBXx//+7kpUEAiSIbe9N29Mzx1Hz8K55t4C//58s8J6P/TOz/o8AGe37g6w3wwFvAvFxtW43t1t2v7qfbjfren0LGLA9iA4C2b/b7Z39twfV4bGuW4MBm6L46DDQh++6A4Jw/47+ytD8twBhlMAghEc/WBwi/OdtMyxgIxQWBSEgsA+7KMrhMqJod7BFQIQy1iZYwBYwEArKMWiju9woAjP2zsLy4mdQGMaBoxp+z/V1KOBlGNcbQ4ExGMXTPM+uOCjyncBq7u3jRSjgVRgu5RG4rygM4rPiihtjJ2C5vgQFvAQDijfaDPwjb4YgvDrL0jRt27b7s8pqbwjG/IrsHstLUMArMHgUAb9Lr2oBSPz7xRHW3T8C0Fa1QJgi4tSctRoK2AJG3ngchgfYMwAXYdF/9BOQcmjM8EAUxQtUASthWAyGHfYclT2SOwPgSBd94bIvUwbfa6JXoYC1Ik5gRCe6Gy8tfX6nkJGSEnw+Hp2MPB6fZZkc/buA5p48GGGeOYOySoOBFTg+MCUgjIDuowI+t8Fj+UgzT6KqvLpqy8QnaOAfSUt/LzZ6KPpIwErhEGDUBAXcng9aKQQBTtaWe4blXmYilFX8BXRxEK5y3R2FkSZsS8kjUzUj57oFd/rGY0vlPqdQdIkCNHFQctgFebgtfLQIBUi9s97yqpKS0n+QNwc76q9dtZAAXenA5DDw13oPnzzTntU1saTgMoBSENfY1jIqQIutbHxGip74KykMH2Tn9atmH0MYLM5d8sA0kAAttsJC/kVkg3z/fiUxuPVzJFBS/PO3jSVFg72AurZyMY4Iu7ZZgr87Sc9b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';
+const DEF_C={c1:'#0f3d2e',c2:'#2e8b57'};
+const lum=h=>{const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(n>>16)+.7152*f((n>>8)&255)+.0722*f(n&255)};
+const hex=(r,g,b)=>'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+const shade=(h,k)=>{const n=parseInt(h.slice(1),16);return hex((n>>16)*k,((n>>8)&255)*k,(n&255)*k)};
+function applyBrand(){
+  const b=clubIn?S.brand:{},r=document.documentElement.style;let c1=b.c1||DEF_C.c1,c2=b.c2||DEF_C.c2;
+  let g=0;while(lum(c1)>.18&&g++<8)c1=shade(c1,.85);
+  r.setProperty('--deep',c1);r.setProperty('--acc',c2);r.setProperty('--onDeep',lum(c1)>.45?'#10221b':'#fff');
+}
+function extract(src,cb){
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),N=80;c.width=c.height=N;const x=c.getContext('2d');x.drawImage(im,0,0,N,N);let d;try{d=x.getImageData(0,0,N,N).data}catch(e){return cb(null)}
+    const bins={};for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i]/255,g=d[i+1]/255,bb=d[i+2]/255,mx=Math.max(r,g,bb),mn=Math.min(r,g,bb),l=(mx+mn)/2,sat=mx===mn?0:(mx-mn)/(1-Math.abs(2*l-1));if(sat<.35||l>.68||l<.07)continue;
+      let h=mx===r?((g-bb)/(mx-mn))%6:mx===g?(bb-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h=(h*60+360)%360;const k=Math.round(h/20)%18;(bins[k]=bins[k]||{n:0,r:0,g:0,b:0,h});bins[k].n++;bins[k].r+=d[i];bins[k].g+=d[i+1];bins[k].b+=d[i+2]}
+    const top=Object.values(bins).sort((a,b)=>b.n-a.n);if(!top.length)return cb(null);
+    const col=t=>hex(t.r/t.n,t.g/t.n,t.b/t.n),a=top[0],b=top.find(t=>{const dh=Math.abs(t.h-a.h);return Math.min(dh,360-dh)>40&&t.n>a.n*.08});
+    let c1=col(a),c2=b?col(b):shade(col(a),1.3);if(lum(c2)<lum(c1)){const t=c1;c1=c2;c2=t}cb({c1,c2})};
+  im.onerror=()=>cb(null);im.src=src;
+}
+const logoImg=(cls='logo')=>S.brand.logo?`<img class="${cls}" src="${S.brand.logo.startsWith('data:image/')?S.brand.logo:''}" alt="Logo ${esc(S.brand.name)}">`:'';
+const avatar=(p,sz=44)=>p.photo&&p.photo.startsWith('data:image/')?`<img class="av" src="${p.photo}" alt="" style="width:${sz}px;height:${sz}px">`:`<span class="av" aria-hidden="true" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.38)}px">${esc((p.prenom||'')[0]||'')}${esc((p.nomF||'')[0]||'')}</span>`;
+const PIED={'':'Non renseigné',d:'Droit',g:'Gauche',a:'Les deux'};
+function infoBox(p){
+  const u=p.urg||{};
+  const row=(l,v)=>`<tr><td>${l}</td><td>${v?esc(v):'<span class="muted">non renseigné</span>'}</td></tr>`;
+  return `<div class="box"><b>Infos personnelles</b> <span class="small">· visibles uniquement par le joueur et le staff</span><table style="margin-top:6px"><tbody>${row('Téléphone',telF(p.tel))}${row('E-mail',p.email)}${row('Adresse',p.adr)}${row('Contact d\'urgence',u.nom?(u.nom+(u.lien?' ('+u.lien+')':'')+(u.tel?' · '+telF(u.tel):'')):'')}${row('Pied fort',p.pied?PIED[p.pied]:'')}${row('Tailles équipement',p.tailles)}</tbody></table></div>`;
+}
+const pvTxt=p=>(p.pv||[]).map(k=>PN[k]).join(', ');
+const P=id=>S.players.find(p=>p.id===id);
+const age=(p,at)=>{const a=parse(at||T),b=parse(p.naiss);let y=a.getFullYear()-b.getFullYear();if(a<new Date(a.getFullYear(),b.getMonth(),b.getDate()))y--;return y};
+const matchEv=()=>S.events.filter(e=>e.type==='match'&&e.date>=T).sort((a,b)=>a.date.localeCompare(b.date))[0];
+const rule=c=>c.second?{j:42,t:'2e commotion en 12 mois : 42 jours minimum et avis spécialisé.'}:c.u19?{j:23,t:'Moins de 19 ans : 23 jours minimum, au mieux le 4e week-end.'}:{j:21,t:'Majeur : 21 jours sans contact, entraînements compris.'};
+const requal=c=>add(c.date,rule(c).j);
+const actives=pid=>S.cases.filter(c=>c.pid===pid&&!c.closed);
+function etat(p){
+  let s='ok',why='',until='';const rank={ok:0,rep:1,out:2};
+  const up=(ns,w,u)=>{if(rank[ns]>rank[s]){s=ns;why=w;until=u||''}};
+  for(const c of actives(p.id)){
+    if(c.pending)up('rep','Signalé par le joueur, à valider');
+    else if(c.type==='commo'){const r=requal(c);if(T<r)up('out','Protocole commotion',r);else if(!c.certif)up('rep','Certificat médical manquant')}
+    else up(c.g,c.motif,c.retour);
+  }
+  const m=matchEv();if(m&&m.rsvp[p.id]==='non')up('out','Absent le jour du match');
+  return {s,why,until};
+}
+const dispoMatch=e=>{const m=matchEv();return e.s==='ok'||(e.s==='rep'&&e.until&&m&&e.until<=m.date)};
+const chk=p=>(S.checks[weekKey()]||{})[p.id];
+const formes=p=>{const c=chk(p);return c?[...p.f.slice(-3),c.forme]:p.f.slice(-4)};
+const watch=p=>{const f=formes(p),c=chk(p);return f[f.length-1]<=2||(c&&c.douleur)};
+const LAB={ok:'Disponible',rep:'En reprise',out:'Indisponible'};
+const evLab=e=>e.type==='match'?(e.j?'J'+e.j+' · ':'')+(e.dom===false?'Extérieur':'Domicile')+(e.adv?' contre '+esc(e.adv):''):e.type==='seance'?'Séance vidéo / récupération':'Entraînement';
+const note=txt=>S.inbox.unshift({id:uid(),at:T,txt,read:false});
+const conf=(key,label,cls='dang')=>`<button class="${cls}" data-a="arm" data-k="${key}">${armed===key?'Confirmer : '+label:label}</button>`;
+
+/* ---------- vues communes ---------- */
+function bar(){
+  const who=ses.role==='admin'?'Espace club · '+esc(ADM().nom)+(ADM().nom.startsWith(ROLE[ADM().role].slice(0,6))?'':' ('+ROLE[ADM().role]+')'):ses.role==='staff'?'Compte staff · '+esc((S.staff.find(x=>x.id===ses.sid)||{}).nom||'Entraîneur'):'Compte joueur · '+esc(P(ses.pid).nom);
+  return `<header class="band top"><div class="wrap row" style="justify-content:space-between"><div class="brandrow">${logoImg()}<div><h1>${esc(S.brand.name)}</h1><p class="sub">Club Manager · ${who}</p></div></div><div class="row"><button data-a="logout">Changer de compte</button>${conf('reset','Réinitialiser la démo','')}</div></div></header>`;
+}
+function nav(list){return `<nav class="tabs" aria-label="Sections">${list.map(([k,l,b])=>`<button data-a="tab" data-t="${k}" aria-current="${tab===k}">${l}${b?`<span class="badge">${b}</span>`:''}</button>`).join('')}</nav>`}
+function codeView(){
+  return `<header class="band top entry"><div class="wrap"><div class="entry-in">
+   <svg class="entry-mark" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="40" rx="54" ry="32" fill="none" stroke="currentColor" stroke-width="6"/><path d="M14 40h92M60 12v56M44 22v36M76 22v36" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg>
+   <h1 class="entry-t">Club Manager</h1><p class="sub" style="font-size:18px;margin:6px 0 24px">L'effectif, les blessures, les feuilles de match et la saison de ton club, au même endroit.</p>
+   <form class="card" data-f="club"><label for="cc" style="margin-top:0">Code club</label><p class="small" style="margin:0 0 8px">Ton club te l'a communiqué, en général par le coach ou le secrétariat.</p>
+    <input id="cc" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex. DEMO29" required style="font-size:22px;letter-spacing:.12em;text-transform:uppercase;font-family:'Barlow Condensed',sans-serif">
+    <p class="err" role="alert" style="margin:8px 0 0">${esc(lerr)}</p><button class="pri" type="submit" style="width:100%;margin-top:6px">Accéder à mon club</button>
+    <p class="small" style="margin-top:12px">Démo : code <b>${esc(S.brand.code)}</b></p></form>
+  </div></div></header>`;
+}
+function loginView(){
+  const opts=S.players.slice().sort(byName).map(p=>`<option value="${p.id}">${esc(lab(p))}</option>`).join('');
+  return `<header class="band top login"><div class="wrap"><div class="brandrow" style="margin-bottom:6px">${logoImg('logo')}<div><h1>${esc(S.brand.name)}</h1><p class="sub">Club Manager</p></div></div><p class="sub" style="margin-bottom:18px">Prototype de test avec trois types de comptes. Choisis un compte pour entrer.</p>
+  <div class="cols"><form class="card" data-f="lstaff"><h3>Espace staff</h3><p class="small">Démo : identifiant coach, code 1234</p><label for="lu">Identifiant</label><input id="lu" name="u" value="coach" autocomplete="off"><label for="lp">Code</label><input id="lp" name="pin" type="password" inputmode="numeric" value="1234"><p></p><button class="pri" type="submit">Entrer côté staff</button></form>
+  <form class="card" data-f="lplayer"><h3>Espace joueur</h3><p class="small">Démo : choisis un joueur, code 0000</p><label for="lj">Joueur</label><select id="lj" name="pid">${opts}</select><label for="lq">Code</label><input id="lq" name="pin" type="password" inputmode="numeric" value="0000"><p></p><button class="pri" type="submit">Entrer côté joueur</button></form>
+  <form class="card" data-f="ladmin"><h3>Espace club</h3><p class="small">Bureau du club. Démo : president 4321 · tresorier 1111 · partenaires 3333 · secretaire 5555 · materiel 6666</p><label for="la">Identifiant</label><input id="la" name="u" value="president" autocomplete="off"><label for="lap">Code</label><input id="lap" name="pin" type="password" inputmode="numeric" value="4321"><p></p><button class="pri" type="submit">Entrer côté club</button></form></div>
+  <p class="err" role="alert">${esc(lerr)}</p><button type="button" data-a="leaveclub" style="margin-top:6px">Changer de club</button></div></header>`;
+}
+
+/* ---------- staff ---------- */
+function card(p,code){
+  const e=etat(p),ret=e.until?'retour '+fmt(e.until):e.why,h=hist(p.id),also=code?p.pv.filter(k=>k!==code).map(k=>PN[k]):null;
+  return `<button class="p ${e.s}" data-a="openp" data-id="${p.id}"><span class="who">${avatar(p,40)}<span class="nm" style="font-size:19px">${esc(p.nomF)} <span style="font-weight:400">${esc(p.prenom)}</span></span></span><span class="small">${code?(also.length?'Aussi : '+esc(also.join(', ')):'Spécialiste du poste'):esc(pvTxt(p))}</span><span class="small">${h.last?'Dernier match : '+TEAMS[h.last]:'Pas encore aligné'}</span>${watch(p)&&e.s==='ok'?'<span class="warn">À surveiller</span>':''}<span class="pill">${LAB[e.s]}${e.s!=='ok'&&ret?' · '+esc(ret):''}</span></button>`;
+}
+const posSelect=(id,val,act)=>`<label for="${id}" class="small" style="margin:0">Poste</label><select id="${id}" data-a2="${act}" style="width:auto;min-width:190px"><option value="all">Tous les postes</option>${ORD.map(k=>`<option value="${k}" ${val===k?'selected':''}>${PN[k]}</option>`).join('')}</select>`;
+function sBoard(){
+  const m=matchEv();let tot=0,av=0,tq=0;
+  for(const p of S.players){if(dispoMatch(etat(p))){tot++;p.g==='av'?av++:tq++}}
+  const keep=p=>{const e=etat(p);return filtre==='all'||(filtre==='ok'&&dispoMatch(e))||(filtre==='out'&&e.s==='out')||(filtre==='watch'&&(watch(p)||e.s==='rep'))};
+  const list=S.players.filter(p=>keep(p)&&(posteF==='all'||p.pv.includes(posteF))).sort(byName);
+  const allP=posteF==='all'?S.players:S.players.filter(p=>p.pv.includes(posteF)),dn=allP.filter(p=>dispoMatch(etat(p))).length;
+  const body=`<p class="small" style="margin-top:12px">${posteF==='all'?`${list.length} joueur${list.length>1?'s':''} affiché${list.length>1?'s':''}, par ordre alphabétique`:`<b class="${dn<2?'t-out':''}">${PN[posteF]} : ${dn} disponible${dn>1?'s':''} sur ${allP.length} validé${allP.length>1?'s':''}</b> · ${list.length} affiché${list.length>1?'s':''}`}</p><div class="grid">${list.map(p=>card(p,posteF==='all'?null:posteF)).join('')||'<p class="small">Aucun joueur dans ce filtre.</p>'}</div>`;
+  return `<h2>${m?'Match du '+fmt(m.date)+(m.adv?' contre '+esc(m.adv):''):'Aucun match programmé'}</h2>${m?`<p class="muted">${hr(m)}</p>`:''}
+  <div class="counts"><div class="cnt"><b class="${tot>=46?'t-ok':'t-rep'}">${tot}/46</b>disponibles pour remplir les deux feuilles</div><div class="cnt"><b>${av}</b>avants disponibles</div><div class="cnt"><b>${tq}</b>trois-quarts disponibles</div></div>
+  <p class="muted">Un seul effectif de ${S.players.length} joueurs : l'Équipe 1 et la Réserve se composent match après match sur les feuilles de match.</p>
+  <div class="row filt" role="group" aria-label="Filtrer">${[['all','Tout l\'effectif'],['ok','Disponibles'],['watch','À surveiller'],['out','Indisponibles']].map(([k,l])=>`<button data-a="filt" data-v="${k}" aria-pressed="${filtre===k}">${l}</button>`).join('')}</div>
+  <div class="row" style="margin-top:10px">${posSelect('pf',posteF,'posteF')}</div>${body}`;
+}
+function sSheet(){
+  const m=matchEv();if(!m)return '<h2>Feuilles de match</h2><p>Aucun match programmé. Ajoute un match dans le calendrier.</p>';
+  const t=sheetT,sh=sheetOf(t),oth=sheetOf(OTHER[t]),sl=sh.slots,used=new Set(sl.filter(Boolean)),onOther=new Set(oth.slots.filter(Boolean));
+  const opts=i=>'<option value="">À choisir</option>'+S.players.filter(p=>elig(p,i)||sl[i]===p.id).sort(byName).map(p=>{const e=etat(p),blk=e.s==='out'||onOther.has(p.id)||(used.has(p.id)&&sl[i]!==p.id);const h=hist(p.id);return `<option value="${p.id}" ${sl[i]===p.id?'selected':''} ${blk?'disabled':''}>${esc(lab(p))}${e.s!=='ok'?' ('+LAB[e.s].toLowerCase()+')':''}${onOther.has(p.id)?' (feuille '+TEAMS[OTHER[t]]+')':used.has(p.id)&&sl[i]!==p.id?' (déjà placé)':h.last?' · dernier match '+TEAMS[h.last]:''}</option>`}).join('');
+  const warns=sl.map((id,i)=>!id||!P(id)?'':!elig(P(id),i)?`<li>N°${i} ${esc(P(id).nom)} : pas validé au poste ${esc(slotLab(i))}</li>`:onOther.has(id)?`<li>N°${i} ${esc(P(id).nom)} : déjà sur la feuille ${TEAMS[OTHER[t]]}</li>`:etat(P(id)).s!=='ok'?`<li>N°${i} ${esc(P(id).nom)} : ${esc(etat(P(id)).why)}</li>`:'').join('');
+  const filled=sl.filter(Boolean).length,lm=pastM()[0];
+  return `<h2>Feuilles de match · ${fmt(m.date)}${m.adv?' contre '+esc(m.adv):''}</h2><p class="muted">${hr(m)}. Un joueur ne peut figurer que sur une seule des deux feuilles. Chaque numéro ne propose que les joueurs validés à ce poste ; les indisponibles ne sont pas sélectionnables.</p>
+  <div class="seg" role="group" aria-label="Équipe" style="margin:12px 0">${['E1','R'].map(x=>`<button data-a="steam" data-v="${x}" aria-pressed="${t===x}">${TEAMS[x]} · ${sheetOf(x).slots.filter(Boolean).length}/23${sheetOf(x).pub?' · publiée':''}</button>`).join('')}</div>
+  <div class="row" style="margin:12px 0">${lm?'<button data-a="copylast">Repartir des feuilles du '+fmt(lm.date)+'</button>':''}<button data-a="compose">Composer automatiquement</button><button data-a="auto2">Compléter les cases vides</button><button class="pri" data-a="pub" ${filled<15?'disabled':''}>${sh.pub?'Republier':'Publier'} la convocation ${TEAMS[t]}</button>${conf('clear','Vider la feuille '+TEAMS[t])}</div>
+  <p class="small">${filled}/23 joueurs placés. « Repartir des feuilles » reprend les deux équipes du dernier match en retirant les joueurs indisponibles ; « Composer » refait les deux feuilles en partant de l'historique : titulaires de l'Équipe 1 d'abord, puis ceux de la Réserve, puis les bancs. « Compléter » remplit seulement les cases vides.</p>
+  ${sh.pub?`<p class="tag t-ok">Convocation ${TEAMS[t]} publiée : les joueurs la voient dans leur espace, avec le visuel.</p>`:''}
+  ${sh.pub?`<div class="box compo"><div><h3>Visuel de la composition · ${TEAMS[t]}</h3><p class="small">Créé automatiquement aux couleurs du club, et visible par les joueurs dans leur accueil. Il se met à jour si tu modifies la feuille.</p>
+   <div class="row" style="margin:10px 0">${DL?`<button class="pri" data-a="dlcompo">Télécharger l'image (PNG)</button>`:''}<a class="btn" href="https://wa.me/?text=${encodeURIComponent(compoText(t))}" target="_blank" rel="noopener">Envoyer sur WhatsApp</a><button data-a="copycompo">Copier le texte</button></div>
+   <p class="small">Le bouton WhatsApp ouvre l'appli avec la composition en texte : choisis le groupe de l'équipe et envoie. Pour l'image, télécharge-la puis ajoute-la au message ou publie-la sur les réseaux du club.</p>${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}</div>
+   <img data-compo="${t}" alt="Visuel de la composition ${TEAMS[t]}" class="compoimg"></div>`:''}
+  ${warns?`<div class="box"><b>À vérifier</b><ul>${warns}</ul></div>`:''}
+  <h3 style="margin:16px 0 8px">Titulaires</h3><div class="slots">${[...Array(15)].map((_,k)=>slot(k+1,opts,t)).join('')}</div>
+  <h3 style="margin:16px 0 8px">Remplaçants</h3><div class="slots">${[...Array(8)].map((_,k)=>slot(k+16,opts,t)).join('')}</div>`;
+}
+function slot(i,opts,t){const sh=sheetOf(t),oth=sheetOf(OTHER[t]),id=sh.slots[i],pl=id&&P(id),bad=pl&&(etat(pl).s!=='ok'||!elig(pl,i)||oth.slots.includes(id));const nOk=S.players.filter(p=>elig(p,i)&&etat(p).s==='ok'&&!oth.slots.includes(p.id)).length;const h=pl?hist(id):null;
+  return `<div class="slot ${bad?'bad':''}"><span class="num">${i}</span> <span class="small">${esc(slotLab(i))}</span>${h&&h.last&&h.last!==t?` <span class="tag">${TEAMS[h.last]} au dernier match</span>`:''}<select data-slot="${i}" aria-label="Poste ${i}">${opts(i)}</select><span class="small ${nOk?'':'t-out'}">${nOk?nOk+' disponible'+(nOk>1?'s':'')+' et validé'+(nOk>1?'s':''):'Aucun joueur disponible validé à ce poste'}</span></div>`}
+function fill(t,a,b,used,steal){
+  const sl=sheetOf(t).slots,oth=sheetOf(OTHER[t]).slots;
+  const ok=p=>etat(p).s==='ok'&&!sl.includes(p.id)&&(steal||!used.has(p.id)),cands=i=>S.players.filter(p=>ok(p)&&elig(p,i));
+  const lastPos={};const lm=pastM()[0];if(lm){const sh=S.sheets[lm.id];for(const tt of ['E1','R'])sh[tt].slots.forEach((id,i)=>{if(id)lastPos[id]={t:tt,i}})}
+  const score=(p,i)=>{const l=lastPos[p.id];return (l&&l.t===t&&l.i===i?0:l&&l.t===t?1:l?3:2)+(oth.includes(p.id)?4:0)};
+  for(let i=a;i<=b;i++)if(!sl[i]){const c=cands(i).find(p=>score(p,i)===0);if(c){sl[i]=c.id;used.add(c.id)}}
+  const rest=[];for(let i=a;i<=b;i++)if(!sl[i])rest.push(i);
+  while(rest.length){rest.sort((x,y)=>cands(x).length-cands(y).length);const i=rest.shift();const c=cands(i).sort((x,y)=>score(x,i)-score(y,i)||x.pv.length-y.pv.length||byName(x,y))[0];
+    if(c){const k=oth.indexOf(c.id);if(k>0)oth[k]='';sl[i]=c.id;used.add(c.id)}}
+}
+function autoBoth(){const used=()=>new Set([...sheetOf('E1').slots,...sheetOf('R').slots].filter(Boolean));for(const t of ['E1','R'])sheetOf(t).pub=false;
+  fill('E1',1,15,used());fill('R',1,15,used());fill('E1',16,23,used());fill('R',16,23,used())}
+function compose(){for(const t of ['E1','R']){const sh=sheetOf(t);sh.slots=Array(24).fill('');sh.pub=false}const u=new Set();fill('E1',1,15,u);fill('R',1,15,u);fill('E1',16,23,u);fill('R',16,23,u)}
+function copyLast(){const lm=pastM()[0];if(!lm)return;const src=S.sheets[lm.id];for(const t of ['E1','R']){const sh=sheetOf(t);sh.pub=false;sh.slots=src[t].slots.map((id,i)=>id&&P(id)&&etat(P(id)).s==='ok'&&elig(P(id),i)?id:'')}}
+function sCheck(){
+  const wk=weekKey(),c=S.checks[wk]||{},n=Object.keys(c).length,tot=S.players.length,log=S.rlog[wk]||{},rc=S.rcfg;
+  const miss=S.players.filter(p=>!c[p.id]).sort(byName);
+  const rows=S.players.slice().sort(byName).map(p=>{const r=c[p.id];return `<tr><td>${esc(lab(p))}</td><td>${r?`<span class="${r.forme<=2?'t-rep':''}">${r.forme}/5</span>`:`<span class="muted">pas répondu${log[p.id]?' · relancé':''}</span>`}</td><td>${r?(r.douleur?`<span class="t-rep">${esc(r.douleur)}</span>`:'Aucune'):''}</td><td>${r?({oui:'Oui',non:'<span class="t-out">Non</span>',inc:'<span class="t-rep">Incertain</span>'}[r.dispo]):''}</td></tr>`}).join('');
+  const rel=miss.map(p=>`<div class="msg"><div><b>${esc(p.nomF)}</b> ${esc(p.prenom)}<div class="small">${telF(p.tel)||'pas de numéro'}${log[p.id]?' · relancé le '+fmt(log[p.id].d)+' par '+(log[p.id].c==='wa'?'WhatsApp':'SMS'):''}</div></div><div class="row">${p.tel?`<a class="btn" href="https://wa.me/${waNum(p.tel)}?text=${encodeURIComponent(relMsg(p))}" target="_blank" rel="noopener" data-a="rel" data-id="${p.id}" data-c="wa">WhatsApp</a><button data-a="copysms" data-id="${p.id}">Copier le SMS</button>`:'<span class="small">Ajoute un numéro dans l\'Effectif</span>'}</div></div>`).join('');
+  return `<h2>Point de la semaine</h2><p class="muted">Semaine du ${fmt(wk)} · ${n} réponses sur ${tot}. Trois questions envoyées aux joueurs chaque jeudi.</p>
+  <div class="cols"><div class="box"><h3>Relance automatique</h3>
+   <label class="ck"><input type="checkbox" data-rc="on" ${rc.on?'checked':''}> Relancer automatiquement les joueurs qui n'ont pas répondu</label>
+   <div class="cols" style="gap:10px"><div><label for="rc-c">Canal</label><select id="rc-c" data-rc="canal"><option value="wa" ${rc.canal==='wa'?'selected':''}>WhatsApp</option><option value="sms" ${rc.canal==='sms'?'selected':''}>SMS</option><option value="both" ${rc.canal==='both'?'selected':''}>WhatsApp, puis SMS si pas de lecture</option></select></div>
+   <div><label for="rc-j">Jour</label><select id="rc-j" data-rc="jour">${['jeudi','vendredi','samedi'].map(x=>`<option ${rc.jour===x?'selected':''}>${x}</option>`).join('')}</select></div><div><label for="rc-h">Heure</label><input id="rc-h" type="time" data-rc="heure" value="${esc(rc.heure)}"></div></div>
+   <p class="small" style="margin-top:10px">${rc.on?`Prochaine relance prévue : ${rc.jour} à ${esc(rc.heure)}, ${miss.length} joueur${miss.length>1?'s':''} concerné${miss.length>1?'s':''}.`:'Relance automatique désactivée.'} Dans ce prototype, l'envoi automatique est simulé : il demandera un service d'envoi payant (WhatsApp Business ou SMS pro) branché sur un serveur.</p></div>
+  <div class="box"><h3>Relancer maintenant (${miss.length})</h3><p class="small">Gratuit : le bouton WhatsApp ouvre la conversation avec le message déjà écrit, il ne reste qu'à l'envoyer. Pour un SMS, copie le message et colle-le.</p>${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}${rel||'<p>Tout le monde a répondu.</p>'}</div></div>
+  <h3 style="margin:18px 0 8px">Réponses</h3><div class="scroll"><table class="stack"><thead><tr><th>Joueur</th><th>Forme</th><th>Douleur</th><th>Dispo match</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function sCal(){
+  const evs=S.events.filter(e=>e.date>=T).sort((a,b)=>(a.date+a.heure).localeCompare(b.date+b.heure));
+  const list=evs.map(e=>{const v=Object.values(e.rsvp),o=v.filter(x=>x==='oui').length,no=v.filter(x=>x==='non').length,inc=v.filter(x=>x==='inc').length;
+    const det=S.players.slice().sort(byName).map(p=>{const r=e.rsvp[p.id];return `<span class="tag ${r==='oui'?'t-ok':r==='non'?'t-out':r==='inc'?'t-rep':''}">${esc(lab(p))}</span>`}).join(' ');
+    return `<div class="box"><div class="row" style="justify-content:space-between"><div><b>${evLab(e)}</b><div class="small">${fmt(e.date)} · ${hr(e)} · ${esc(e.lieu)}</div></div>${conf('del-'+e.id,'Supprimer')}</div>
+    <p style="margin:8px 0"><span class="t-ok">${o} présents</span> · <span class="t-out">${no} absents</span> · <span class="t-rep">${inc} incertains</span> · ${S.players.length-v.length} sans réponse</p><details><summary>Voir les réponses</summary><p class="row" style="gap:6px;margin-top:8px">${det}</p></details></div>`}).join('')||'<p>Aucun événement à venir.</p>';
+  return `<h2>Calendrier</h2><p class="muted">Uniquement la vie sportive : entraînements, matchs, séances. Les événements associatifs du club (pots, tombolas, soirées) n\'ont pas leur place ici.</p><div class="cols"><div>${list}</div><div><form class="box" data-f="addev"><h3>Ajouter un événement</h3><label for="et">Type</label><select id="et" name="type"><option value="entr">Entraînement</option><option value="match">Match</option><option value="seance">Séance vidéo / récupération</option></select><label class="ck"><input type="checkbox" name="ext"> Match à l\'extérieur</label><label for="ed">Date</label><input id="ed" name="date" type="date" value="${add(T,1)}" required><label for="eh">Heure</label><input id="eh" name="heure" type="time" value="19:30"><label for="el">Lieu</label><input id="el" name="lieu" value="Stade municipal"><label for="ea">Adversaire (match)</label><input id="ea" name="adv" placeholder="Ex. US Exemple"><p></p><button class="pri" type="submit">Ajouter</button></form>
+  <form class="box" data-f="import"><h3>Importer un calendrier de matchs</h3><p class="small">Colle une ligne par match, au format : date ; heure ; D ou E ; adversaire. Exemple : 2027-02-07 ; 15:00 ; D ; US Exemple. Plus tard, cette étape pourra se brancher sur le calendrier publié par la FFR.</p><textarea name="txt" rows="5" aria-label="Lignes du calendrier"></textarea><p class="small">${esc(flash)}</p><button type="submit">Importer</button></form></div></div>`;
+}
+function sSquad(){
+  const rk=p=>Math.min(...p.pv.map(k=>ORD.indexOf(k)),99);
+  const list=S.players.filter(p=>sqPoste==='all'||p.pv.includes(sqPoste)).sort(sqSort==='poste'&&sqPoste==='all'?(a,b)=>rk(a)-rk(b)||byName(a,b):byName);
+  const rows=list.map(p=>{const e=etat(p),nb=S.cases.filter(c=>c.pid===p.id).length,evs=S.events.filter(e=>e.rsvp[p.id]),pr=evs.length?Math.round(evs.filter(e=>e.rsvp[p.id]==='oui').length/evs.length*100)+' %':'–',h=hist(p.id);
+    return `<tr><td><b>${esc(p.nomF)}</b> ${esc(p.prenom)}${age(p)<19?' <span class="tag">-19 ans</span>':''}</td><td>${esc(pvTxt(p))}</td><td class="t-${e.s}">${LAB[e.s]}</td><td>${h.E1} en Équipe 1 · ${h.R} en Réserve</td><td>${h.last?TEAMS[h.last]:'–'}</td><td>${nb}</td><td>${pr}</td><td><button data-a="editp" data-id="${p.id}">Modifier</button></td></tr>`}).join('');
+  return `<div class="row" style="justify-content:space-between"><h2>Effectif · ${S.players.length} joueurs</h2><button class="pri" data-a="editp" data-id="">Ajouter un joueur</button></div>
+  <p class="muted">Un seul effectif pour l'Équipe 1 et la Réserve. Les colonnes « Feuilles » et « Dernier match » montrent où chacun a joué cette saison.</p>
+  <div class="row" style="margin:10px 0"><div class="seg" role="group" aria-label="Trier">${[['nom','Trier par nom'],['poste','Trier par poste']].map(([k,l])=>`<button data-a="sqsort" data-v="${k}" aria-pressed="${sqSort===k}">${l}</button>`).join('')}</div>${posSelect('sqp',sqPoste,'sqPoste')}<span class="small">${list.length} joueur${list.length>1?'s':''}</span></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Nom</th><th>Postes validés</th><th>Statut</th><th>Feuilles cette saison</th><th>Dernier match</th><th>Blessures</th><th>Présence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function caseBox(c,staff){
+  const p=P(c.pid);if(!p)return '';
+  if(c.pending)return `<div class="box"><b>${esc(p.nom)}</b> <span class="tag t-rep">Signalé par le joueur</span><p>${c.type==='commo'?'Choc à la tête / symptômes possibles de commotion':'Pépin physique'} · ${esc(c.zone)} · ${fmt(c.date)}</p><p class="muted">${esc(c.motif)}</p>
+   ${staff?`<div class="row">${c.type==='commo'?'<button class="pri" data-a="valid" data-id="'+c.id+'" data-g="commo">Ouvrir le protocole commotion</button>':'<button class="pri" data-a="valid" data-id="'+c.id+'" data-g="rep">Valider : en reprise</button><button data-a="valid" data-id="'+c.id+'" data-g="out">Valider : indisponible</button>'}${conf('drop-'+c.id,'Classer sans suite')}</div>`:''}</div>`;
+  if(c.type==='commo'){
+    const r=requal(c),left=diff(r,T);
+    return `<div class="box"><div class="row" style="justify-content:space-between"><b>${esc(p.nom)} · Protocole commotion</b><span class="small">depuis le ${fmt(c.date)}</span></div>
+    <p class="small" style="margin-top:8px">Requalification possible au plus tôt le</p><p class="big" style="font-size:30px">${fmt(r)}</p><p class="small">${left>0?'Encore '+left+' jours':'Délai minimal écoulé'} · ${esc(rule(c).t)}</p>
+    <ul class="steps"><li class="small">J1 à J7 : repos complet.</li>${PAL.map((t,k)=>`<li><label class="ck"><input type="checkbox" data-a="pal" data-id="${c.id}" data-k="${k}" ${c.pal[k]?'checked':''} ${diff(T,c.date)<7&&!c.pal[k]?'disabled':''}> Palier ${k+1} sans symptômes : ${t}</label></li>`).join('')}</ul>
+    <p class="small">Si des symptômes réapparaissent : arrêt du palier en cours, nouvel essai 24 h plus tard. Paliers donnés à titre d'exemple, à aligner sur le protocole fédéral.</p>
+    ${staff?`<label class="ck"><input type="checkbox" data-a="certif" data-id="${c.id}" ${c.certif?'checked':''} ${c.pal.every(Boolean)?'':'disabled'}> Certificat médical de non contre-indication reçu</label>${c.certif&&T>=r?`<button class="pri" data-a="close" data-id="${c.id}">Clore le protocole : retour au jeu</button>`:''}`:`<p class="small">${c.certif?'Certificat reçu par le staff.':'Après le palier 4 : rendez-vous chez le médecin pour le certificat.'}</p>`}</div>`;
+  }
+  return `<div class="box"><div class="row" style="justify-content:space-between"><b>${esc(p.nom)} · ${esc(c.zone)}</b><span class="small">depuis le ${fmt(c.date)}</span></div><p class="muted" style="margin:6px 0">${esc(c.motif)}</p>
+  ${staff?`<div class="cols" style="gap:10px"><div><label for="g-${c.id}">Statut</label><select id="g-${c.id}" data-upd="g" data-id="${c.id}"><option value="rep" ${c.g==='rep'?'selected':''}>En reprise</option><option value="out" ${c.g==='out'?'selected':''}>Indisponible</option></select></div><div><label for="r-${c.id}">Retour prévu</label><input id="r-${c.id}" type="date" data-upd="retour" data-id="${c.id}" value="${c.retour||''}"></div></div><p></p><button data-a="close" data-id="${c.id}">Guéri : reprise complète</button>`:`<p>${c.retour?'Retour prévu le '+fmt(c.retour):'Date de retour à définir avec le staff'}</p>`}</div>`;
+}
+const openC=new Set();
+function caseRow(c){
+  const p=P(c.pid);if(!p)return '';const o=openC.has(c.id);
+  let st,cls;
+  if(c.pending){st='À valider';cls='t-rep'}
+  else if(c.type==='commo'){const r=requal(c);st=T<r?'Requalif. au plus tôt '+fmt(r):c.certif?'Prêt à clore':'Certificat manquant';cls=T<r?'t-out':'t-rep'}
+  else{st=LAB[c.g]+(c.retour?' · retour '+fmt(c.retour):'');cls='t-'+c.g}
+  const what=c.type==='commo'?(c.pending?'Choc à la tête (suspicion)':'Protocole commotion'):(c.motif&&c.motif.toLowerCase().includes((c.zone||'').toLowerCase())?c.motif:c.zone+(c.motif?' · '+c.motif:''));
+  return `<div class="crow ${o?'open':''}"><button class="chead" data-a="tcase" data-id="${c.id}" aria-expanded="${o}"><span class="c-n"><b>${esc(p.nomF)}</b> ${esc(p.prenom)}</span><span class="c-w">${esc(what)}</span><span class="c-p small">${esc(pvTxt(p))}</span><span class="c-s ${cls}">${esc(st)}</span><span class="c-x" aria-hidden="true">${o?'▴':'▾'}</span></button>${o?`<div class="cbody">${caseBox(c,true)}</div>`:''}</div>`;
+}
+const caseList=cs=>cs.length?`<div class="clist"><div class="chead chh small" aria-hidden="true"><span>Joueur</span><span>Blessure</span><span>Postes</span><span>Statut</span><span></span></div>${cs.slice().sort((a,b)=>byName(P(a.pid)||{nomF:'',prenom:''},P(b.pid)||{nomF:'',prenom:''})).map(caseRow).join('')}</div>`:'';
+function sMed(){
+  const act=S.cases.filter(c=>!c.closed),pend=act.filter(c=>c.pending),rest=act.filter(c=>!c.pending),hist=S.cases.filter(c=>c.closed);
+  const opts=S.players.slice().sort(byName).map(p=>`<option value="${p.id}">${esc(lab(p))}</option>`).join('');
+  return `<h2>Infirmerie</h2>
+  ${pend.length?`<h3 style="margin-top:14px">À valider (${pend.length})</h3>${caseList(pend)}`:''}
+  <div><div><h3 style="margin-top:14px">Dossiers en cours (${rest.length})</h3>${caseList(rest)||'<p>Aucun dossier en cours.</p>'}<p class="small">Clique sur une ligne pour voir et modifier le dossier.</p></div>
+  <div class="cols" style="margin-top:18px"><form class="box" data-f="newcase"><h3>Nouveau dossier</h3><label for="nc-p">Joueur</label><select id="nc-p" name="pid">${opts}</select><label for="nc-t">Type</label><select id="nc-t" name="type"><option value="bless">Blessure</option><option value="commo">Commotion</option></select><label for="nc-z">Zone</label><input id="nc-z" name="zone" placeholder="Ex. cheville gauche"><label for="nc-m">Motif court</label><input id="nc-m" name="motif" placeholder="Ex. entorse en match"><label for="nc-d">Date</label><input id="nc-d" name="date" type="date" value="${T}"><label for="nc-g">Statut (blessure)</label><select id="nc-g" name="g"><option value="out">Indisponible</option><option value="rep">En reprise</option></select><label for="nc-r">Retour prévu (blessure)</label><input id="nc-r" name="retour" type="date"><label class="ck"><input type="checkbox" name="second"> 2e commotion en 12 mois</label><p class="small">L'âge (moins de 19 ans) est calculé automatiquement depuis la date de naissance.</p><button class="pri" type="submit">Ouvrir le dossier</button></form>
+  <h3 style="margin-top:14px">Historique</h3>${hist.map(c=>`<p><b>${P(c.pid)?esc(P(c.pid).nom):'Ancien joueur'}</b> · ${esc(c.zone)} · ${fmt(c.date)}<br><span class="small">${esc(c.motif)}${c.fin?' · clos le '+fmt(c.fin):''}</span></p>`).join('')||'<p class="small">Rien pour l\'instant.</p>'}</div></div>`;
+}
+function sInbox(){
+  return `<div class="row" style="justify-content:space-between"><h2>Notifications</h2><button data-a="readall">Tout marquer comme lu</button></div>${S.inbox.map(m=>`<div class="msg ${m.read?'':'unread'}"><div><b>${m.read?'':'Nouveau · '}</b>${esc(m.txt)}<div class="small">${fmt(m.at)}</div></div>${m.read?'':`<button data-a="read" data-id="${m.id}">Lu</button>`}</div>`).join('')||'<p>Aucune notification.</p>'}`;
+}
+function drawerPlayer(p){
+  const e=etat(p),c=chk(p),f=formes(p);
+  return `<button data-a="shut" style="float:right">Fermer</button><div class="row" style="gap:14px">${avatar(p,72)}<h3 style="font-size:34px">${esc(p.nom)}</h3></div><p class="small">${(h=>h.E1+' feuille'+(h.E1>1?'s':'')+' en Équipe 1, '+h.R+' en Réserve'+(h.last?' · dernier match : '+TEAMS[h.last]:''))(hist(p.id))} · ${age(p)} ans · validé : ${(p.pv||[]).map(k=>PN[k]).join(', ')||'aucun poste'}</p>
+  <p class="tag t-${e.s}">${LAB[e.s]}${e.why?' · '+esc(e.why):''}</p>
+  <div class="box"><b>Point hebdomadaire, 4 dernières semaines</b><div class="fbars">${f.map(v=>`<i class="${v<=2?'lo':''}" style="height:${v*20}%" title="${v}/5"></i>`).join('')}</div><p class="small">${c?(c.douleur?'Douleur signalée : '+esc(c.douleur):'Pas de douleur signalée'):'Pas encore répondu cette semaine'}</p></div>
+  ${actives(p.id).map(c=>caseBox(c,true)).join('')}
+  ${infoBox(p)}
+  <div class="row"><button data-a="tab" data-t="med">Ouvrir l'infirmerie</button><button data-a="editp" data-id="${p.id}">Modifier la fiche</button></div>`;
+}
+function drawerEdit(p){
+  const n=p||{id:'',nom:'',prenom:'',nomF:'',po:'',g:'av',naiss:'2000-01-01',pin:'0000',pv:[]};
+  return `<button data-a="shut" style="float:right">Fermer</button><h3 style="font-size:30px">${p?'Modifier '+esc(p.nom):'Nouveau joueur'}</h3>
+  <form data-f="savep" data-id="${n.id}"><label for="sp-pr">Prénom</label><input id="sp-pr" name="prenom" value="${esc(n.prenom||'')}" required><label for="sp-nom">Nom de famille</label><input id="sp-nom" name="nomF" value="${esc(n.nomF||'')}" required><label for="sp-po">Poste principal (affichage)</label><input id="sp-po" name="po" value="${esc(n.po)}"><fieldset style="border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:8px 12px"><legend>Postes validés par le staff</legend>${[...PAV,...PTQ].map(k=>`<label class="ck"><input type="checkbox" name="pv" value="${k}" ${(n.pv||[]).includes(k)?'checked':''}> ${PN[k]}</label>`).join('')}</fieldset><label for="sp-g">Ligne</label><select id="sp-g" name="g"><option value="av" ${n.g==='av'?'selected':''}>Avants</option><option value="tq" ${n.g==='tq'?'selected':''}>Trois-quarts</option></select><label for="sp-tel">Téléphone mobile (relances)</label><input id="sp-tel" name="tel" type="tel" inputmode="tel" value="${esc(n.tel||'')}" placeholder="06 12 34 56 78"><label for="sp-d">Date de naissance</label><input id="sp-d" name="naiss" type="date" value="${n.naiss}"><label for="sp-pin">Code de connexion du joueur</label><input id="sp-pin" name="pin" inputmode="numeric" value="${esc(n.pin)}"><p></p><div class="row"><button class="pri" type="submit">Enregistrer</button>${p?conf('delp-'+p.id,'Retirer de l\'effectif'):''}</div></form>`;
+}
+
+/* ---------- joueur ---------- */
+function pHome(){
+  const p=P(ses.pid),e=etat(p),m=matchEv(),cv=convo(p.id);
+  const conv=!m?'Aucun match programmé.':cv&&cv.t?`Tu es convoqué en <b>${TEAMS[cv.t]}</b> : <b>n° ${cv.pos}</b>, ${cv.pos<=15?'titulaire':'remplaçant'}. Coup d'envoi ${esc(cv.t==='R'?m.heureR||m.heure:m.heure)}.`:cv&&cv.pub?'Tu n\'es sur aucune feuille publiée pour l\'instant.':'Les feuilles de match ne sont pas encore publiées.';
+  const evs=S.events.filter(e=>e.date>=T).sort((a,b)=>a.date.localeCompare(b.date));
+  return `<div class="status ${e.s}"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="small">Ton statut · ${(h=>h.last?'dernier match en '+TEAMS[h.last]+' · ':'')(hist(p.id))}postes validés : ${(p.pv||[]).map(k=>PN[k]).join(', ')||'à définir par le staff'}</p><p class="big">${LAB[e.s]}</p>${e.why?`<p>${esc(e.why)}${e.until?' · retour prévu '+fmt(e.until):''}</p>`:''}</div><button data-a="tab" data-t="me" style="border:0;background:none;padding:0" aria-label="Mon compte">${avatar(p,64)}</button></div></div>
+  ${flash?`<p class="tag t-ok" style="margin-top:12px">${esc(flash)}</p>`:''}
+  ${cv&&cv.t?`<div class="box"><h3>Composition ${TEAMS[cv.t]}</h3><img data-compo="${cv.t}" alt="Composition ${TEAMS[cv.t]}" class="compoimg" style="margin-top:10px"></div>`:''}
+  <div class="box"><h3>Prochain match</h3><p>${m?fmt(m.date)+' · '+hr(m)+(m.adv?' contre '+esc(m.adv):'')+' · '+esc(m.lieu):''}</p><p>${conv}</p></div>
+  ${chk(p)?'':'<div class="box"><b>Point de la semaine</b><p>Tu n\'as pas encore répondu.</p><button class="pri" data-a="tab" data-t="check">Répondre (20 secondes)</button></div>'}
+  <h3 style="margin-top:18px">Mes prochains rendez-vous</h3>${evs.map(ev=>`<div class="box"><b>${evLab(ev)}</b><div class="small">${fmt(ev.date)} · ${hr(ev)} · ${esc(ev.lieu)}</div><div class="seg" style="margin-top:8px">${[['oui','Présent'],['non','Absent'],['inc','Incertain']].map(([v,l])=>`<button data-a="rsvp" data-id="${ev.id}" data-v="${v}" aria-pressed="${ev.rsvp[p.id]===v}">${l}</button>`).join('')}</div></div>`).join('')||'<p>Rien de prévu.</p>'}${(()=>{const pa=partnerFor(m);return pa?`<div class="box row" style="gap:14px;margin-top:22px">${pLogo(pa,52)}<div><p class="small" style="margin:0">Partenaire du club</p><b>${esc(pa.name)}</b>${pa.url?` · <a href="${esc(pa.url)}" target="_blank" rel="noopener">voir le site</a>`:''}</div></div>`:''})()}`;
+}
+function pCheck(){
+  const p=P(ses.pid),c=chk(p)||{};
+  return `<h2>Point de la semaine</h2><p class="muted">Trois questions, réponses visibles uniquement par le staff.</p>
+  <form class="box" data-f="check"><label>1. Comment va ton corps cette semaine ?</label><div class="seg">${[1,2,3,4,5].map(v=>`<label class="ck" style="margin-right:10px"><input type="radio" name="forme" value="${v}" ${c.forme==v?'checked':''} required> ${v}</label>`).join('')}</div><p class="small">1 = au bout du rouleau, 5 = en pleine forme</p>
+  <label for="cd">2. Une douleur quelque part ? Laisse vide si non.</label><input id="cd" name="douleur" value="${esc(c.douleur||'')}" placeholder="Ex. genou droit">
+  <label for="cdi">3. Dispo pour le match ?</label><select id="cdi" name="dispo"><option value="oui" ${c.dispo==='oui'?'selected':''}>Oui</option><option value="inc" ${c.dispo==='inc'?'selected':''}>Incertain</option><option value="non" ${c.dispo==='non'?'selected':''}>Non</option></select><p></p><button class="pri" type="submit">${chk(p)?'Mettre à jour':'Envoyer'}</button></form>`;
+}
+function pReport(){
+  return `<h2>Signaler un pépin</h2><form class="box" data-f="report"><label class="ck"><input type="checkbox" name="tete" id="rt"> Choc à la tête, maux de tête, vertiges, vision trouble ou nausées</label>
+  <p class="box" style="background:var(--out)"><b>En cas de choc à la tête :</b> arrête toute activité, ne reprends pas le jeu le même jour, préviens ton staff et consulte un médecin. En cas d'urgence, appelle le 15 ou le 112.</p>
+  <label for="rz">Zone concernée</label><input id="rz" name="zone" placeholder="Ex. cheville gauche" required><label for="rm">Que s'est-il passé ?</label><textarea id="rm" name="motif" rows="3" placeholder="Ex. torsion à l'entraînement de jeudi"></textarea><label for="rd">Date</label><input id="rd" name="date" type="date" value="${T}"><p></p><button class="pri" type="submit">Envoyer au staff</button></form>`;
+}
+function pMe(){
+  const p=P(ses.pid),u=p.urg||{};
+  return `<h2>Mon compte</h2><p class="muted">Ces informations sont visibles uniquement par toi et le staff du club, jamais par les autres joueurs.</p>
+  ${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}
+  <div class="box"><div class="row" style="gap:16px">${avatar(p,96)}<div><b style="font-size:20px">${esc(p.nom)}</b><div class="small">Postes validés par le staff : ${esc(pvTxt(p))||'à définir'}</div><label for="ph" style="margin-top:8px">Ma photo</label><input id="ph" type="file" accept="image/*" data-up="photo">${p.photo?'<p></p><button type="button" class="dang" data-a="nophoto">Retirer la photo</button>':''}</div></div></div>
+  <form class="box" data-f="me"><h3>Mes coordonnées</h3>
+   <div class="cols" style="gap:10px"><div><label for="me-t">Téléphone mobile</label><input id="me-t" name="tel" type="tel" inputmode="tel" value="${esc(p.tel||'')}"></div><div><label for="me-e">E-mail</label><input id="me-e" name="email" type="email" value="${esc(p.email||'')}" placeholder="prenom.nom@exemple.fr"></div></div>
+   <label for="me-a">Adresse</label><input id="me-a" name="adr" value="${esc(p.adr||'')}" placeholder="Rue, code postal, ville">
+   <h3 style="margin-top:18px">Contact en cas d'urgence</h3>
+   <div class="cols" style="gap:10px"><div><label for="me-un">Nom</label><input id="me-un" name="unom" value="${esc(u.nom||'')}"></div><div><label for="me-ul">Lien</label><input id="me-ul" name="ulien" value="${esc(u.lien||'')}" placeholder="Ex. conjoint, parent"></div><div><label for="me-ut">Téléphone</label><input id="me-ut" name="utel" type="tel" inputmode="tel" value="${esc(u.tel||'')}"></div></div>
+   <h3 style="margin-top:18px">Profil sportif</h3>
+   <div class="cols" style="gap:10px"><div><label for="me-p">Pied fort</label><select id="me-p" name="pied">${Object.entries(PIED).map(([k,l])=>`<option value="${k}" ${(p.pied||'')===k?'selected':''}>${l}</option>`).join('')}</select></div><div><label for="me-s">Tailles équipement</label><input id="me-s" name="tailles" value="${esc(p.tailles||'')}" placeholder="Ex. maillot L, short M"></div></div>
+   <h3 style="margin-top:18px">Connexion</h3><label for="me-pin">Code de connexion (4 chiffres)</label><input id="me-pin" name="pin" inputmode="numeric" pattern="[0-9]{4}" value="${esc(p.pin)}" style="max-width:160px">
+   <p class="small" style="margin-top:10px">Nom, prénom et date de naissance sont gérés par le staff : demande-leur pour toute correction.</p>
+   <button class="pri" type="submit">Enregistrer</button></form>`;
+}
+function pProto(){
+  const p=P(ses.pid),act=actives(p.id);
+  return `<h2>Ma reprise</h2>${act.length?act.map(c=>c.type==='commo'&&!c.pending?caseBox(c,false).replace(/data-a="pal"/g,'data-a="palj"'):caseBox(c,false)).join(''):'<div class="box"><p>Aucun dossier en cours. Bonne nouvelle !</p></div>'}
+  <h3 style="margin-top:18px">Mon historique</h3>${S.cases.filter(c=>c.pid===p.id&&c.closed).map(c=>`<p>${esc(c.zone)} · ${fmt(c.date)}<br><span class="small">${esc(c.motif)}</span></p>`).join('')||'<p class="small">Rien dans l\'historique.</p>'}
+  <div class="box"><b>Ma forme, 4 dernières semaines</b><div class="fbars">${formes(p).map(v=>`<i class="${v<=2?'lo':''}" style="height:${v*20}%" title="${v}/5"></i>`).join('')}</div></div>`;
+}
+
+
+const CLUBS=['AS Fictive','US Exemple','RC Modèle','Stade Imaginaire','Entente Démo','Olympique Test','CA Prototype'];
+function standings(t){
+  const SK=t==='E1'?'score':'scoreR';let v=0,n=0,l=0,pf=0,pc=0;
+  for(const m of S.events)if(m.type==='match'&&m[SK]){const[a,b]=m[SK];pf+=a;pc+=b;a>b?v++:a===b?n++:l++}
+  const J=v+n+l,rows=[{nom:S.brand.name||'Notre club',me:true,J,v,n,l,pf,pc,pts:v*4+n*2}];
+  const base=t==='E1'?[26,24,18,15,12,8,5]:[24,21,20,14,11,9,4];
+  CLUBS.forEach((c,k)=>{let pts=Math.min(base[k],J*4);const nn=pts%4?1:0,vv=Math.floor((pts-nn*2)/4),ll=Math.max(0,J-vv-nn);pts=vv*4+nn*2;const f=J*13+vv*6+k*3,a=J*13+ll*7+(7-k)*2;rows.push({nom:c,J,v:vv,n:nn,l:ll,pf:f,pc:a,pts})});
+  return rows.sort((a,b)=>b.pts-a.pts||(b.pf-b.pc)-(a.pf-a.pc));
+}
+function tableC(t){
+  const r=standings(t),pos=r.findIndex(x=>x.me)+1;
+  return `<div class="box" style="margin-top:0"><div class="row" style="justify-content:space-between"><h3>Classement · ${TEAMS[t]}</h3><span class="tag ${pos<=2?'t-ok':pos>=7?'t-out':''}">${pos}${pos===1?'er':'e'} sur ${r.length}</span></div>
+  <div class="scroll"><table class="std"><thead><tr><th>#</th><th>Équipe</th><th class="r">J</th><th class="r">G</th><th class="r">N</th><th class="r">P</th><th class="r">Pour</th><th class="r">Contre</th><th class="r">Diff.</th><th class="r">Pts</th></tr></thead><tbody>${r.map((x,i)=>`<tr class="${x.me?'me':''}${i===1?' cut':''}"><td>${i+1}</td><td>${esc(x.nom)}</td><td class="r">${x.J}</td><td class="r">${x.v}</td><td class="r">${x.n}</td><td class="r">${x.l}</td><td class="r">${x.pf}</td><td class="r">${x.pc}</td><td class="r">${x.pf-x.pc>0?'+':''}${x.pf-x.pc}</td><td class="r"><b>${x.pts}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function season(staff){
+  const T2=seasonT,SK=T2==='E1'?'score':'scoreR';
+  const ms=S.events.filter(e=>e.type==='match').sort((a,b)=>a.date.localeCompare(b.date));
+  let v=0,n=0,dd=0,pf=0,pc=0;for(const m of ms)if(m[SK]){const[a,b]=m[SK];pf+=a;pc+=b;if(a>b)v++;else if(a===b)n++;else dd++}
+  const pts=v*4+n*2,jo=v+n+dd;
+  const others=T2==='E1'?[26,24,18,15,12,8,5]:[24,21,20,14,11,9,4];
+  const tab=[['XV de démonstration',jo,pts,true],...['AS Fictive','US Exemple','RC Modèle','Stade Imaginaire','Entente Démo','Olympique Test','CA Prototype'].map((x,k)=>[x,jo,others[k]])].sort((a,b)=>b[2]-a[2]);
+  const me=ses.role==='player'?ses.pid:null;
+  const rows=ms.map(m=>{
+    const sc=m[SK],past=m.date<T,res=sc?(sc[0]>sc[1]?'t-ok':sc[0]<sc[1]?'t-out':'t-rep'):'';
+    let right='';
+    if(sc)right=`<b class="${res}" style="font-size:20px">${sc[0]} – ${sc[1]}</b>`;
+    else if(past)right=staff?`<form class="row" data-f="score" data-id="${m.id}" data-k="${SK}"><input name="a" type="number" min="0" aria-label="Nos points" style="width:80px" required><input name="b" type="number" min="0" aria-label="Points adverses" style="width:80px" required><button type="submit">Enregistrer le score</button></form>`:'<span class="small">Score à venir</span>';
+    else{right=esc(T2==='R'?m.heureR||m.heure:m.heure);if(me&&m===matchEv()){const cv=convo(me);right+=` · <span class="small">${cv&&cv.t?'convoqué en '+TEAMS[cv.t]+', n° '+cv.pos:cv&&cv.pub?'non retenu':'ta réponse : '+({oui:'présent',non:'absent',inc:'incertain'}[m.rsvp[me]]||'aucune')}</span>`}else if(me)right+=` · <span class="small">ta réponse : ${({oui:'présent',non:'absent',inc:'incertain'}[m.rsvp[me]]||'aucune')}</span>`}
+    return `<tr><td>J${m.j||''}</td><td>${fmt(m.date)}</td><td>${m.dom===false?'Extérieur':'Domicile'}</td><td>${esc(m.adv)}</td><td>${right}</td></tr>`}).join('');
+  return `<h2>Saison · ${esc(ms[0]?.comp||'Championnat')}</h2><p class="muted">Calendrier et résultats fictifs. Plus tard : import depuis le calendrier publié par la FFR.</p>
+  <div class="seg" role="group" aria-label="Équipe" style="margin:12px 0">${['E1','R'].map(x=>`<button data-a="sseason" data-v="${x}" aria-pressed="${T2===x}">${TEAMS[x]}</button>`).join('')}</div>
+  <div class="counts"><div class="cnt"><b>${pts}</b>points (hors bonus)</div><div class="cnt"><b><span class="t-ok">${v}</span> · <span class="t-rep">${n}</span> · <span class="t-out">${dd}</span></b>victoires · nuls · défaites</div><div class="cnt"><b>${pf} – ${pc}</b>points marqués – encaissés</div></div>
+  <div class="cols"><div><h3 style="margin-bottom:8px">Matchs · ${TEAMS[T2]}</h3><div class="scroll"><table class="stack"><thead><tr><th>Journée</th><th>Date</th><th>Lieu</th><th>Adversaire</th><th>Score / heure</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div>${tableC(T2)}<p class="small">Notre ligne se calcule à partir des scores saisis ; les autres équipes sont fictives. Points hors bonus : victoire 4, nul 2, défaite 0. Le trait sépare les deux premières places.</p></div></div></div>`;
+}
+const sSeason=()=>season(true),pSeason=()=>season(false);
+function sClub(){
+  const b=S.brand,c1=b.c1||DEF_C.c1,c2=b.c2||DEF_C.c2;
+  return `<h2>Identité du club</h2><p class="muted">Le logo s'affiche en haut de chaque écran et sur la page de connexion, pour le staff comme pour les joueurs. Les couleurs de l'application sont tirées automatiquement du logo, puis ajustables. Les couleurs de statut (vert disponible, orange reprise, rouge indisponible) ne changent jamais.</p>
+  <div class="cols"><form class="box" data-f="brand"><label for="bn">Nom du club</label><input id="bn" name="name" value="${esc(b.name)}" required>
+   <label for="bc">Code club</label><input id="bc" name="code" value="${esc(b.code)}" pattern="[A-Za-z0-9]{4,12}" title="4 à 12 lettres ou chiffres" style="text-transform:uppercase;letter-spacing:.1em" required><p class="small">À communiquer aux joueurs et au staff : c'est ce code qu'ils saisissent sur la première page de l'appli.</p>
+   <label for="bl">Logo (PNG, JPG ou SVG)</label><input id="bl" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-up="logo">
+   <div class="row" style="margin:10px 0">${b.logo?`<img src="${b.logo.startsWith('data:image/')?b.logo:''}" alt="" style="width:88px;height:88px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid var(--line)">`:'<span class="small">Aucun logo pour l’instant.</span>'}</div>
+   <div class="cols" style="gap:10px"><div><label for="c1">Couleur principale</label><input id="c1" type="color" data-col="c1" value="${c1}" style="height:48px;padding:4px"></div><div><label for="c2">Couleur d'accent</label><input id="c2" type="color" data-col="c2" value="${c2}" style="height:48px;padding:4px"></div></div>
+   <p class="small">La couleur principale est assombrie si besoin pour que le texte reste lisible dans la barre du haut.</p>
+   <div class="row" style="margin-top:12px"><button class="pri" type="submit">Enregistrer</button>${b.logo?'<button type="button" data-a="recolor">Recalculer depuis le logo</button>':''}<button type="button" data-a="ex">Essayer le logo d'exemple</button><button type="button" class="dang" data-a="debrand">Revenir au style par défaut</button></div>
+   ${flash?`<p class="tag t-ok" style="margin-top:10px">${esc(flash)}</p>`:''}</form>
+  <div class="box"><h3>Aperçu</h3><div style="border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:10px"><div style="background:var(--deep);color:var(--onDeep);padding:14px;border-bottom:5px solid var(--acc)" class="brandrow">${logoImg()}<b style="font-family:'Barlow Condensed';font-size:26px">${esc(b.name)}</b></div><div style="padding:14px" class="row"><button class="pri" type="button">Bouton principal</button><span class="tag t-ok">Disponible</span><span class="tag t-rep">En reprise</span><span class="tag t-out">Indisponible</span><span class="num" style="font-size:30px;color:var(--acc)">10</span></div></div></div></div>`;
+}
+/* ---------- espace club ---------- */
+let pendLogo='';
+const pLogo=(pa,sz=48)=>pa&&pa.logo&&pa.logo.startsWith('data:image/')?`<img src="${pa.logo}" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line)">`:`<span class="av" style="width:${sz}px;height:${sz}px;border-radius:8px;font-size:${Math.round(sz*.35)}px">${esc((pa&&pa.name||'?').slice(0,2).toUpperCase())}</span>`;
+const PA=id=>S.partners.find(x=>x.id===id);
+const partnerFor=m=>PA(m&&S.mp[m.id])||PA(S.sp)||null;
+const ROLE={pres:'Président',tres:'Trésorier',spon:'Responsable partenariats',secr:'Secrétaire',mat:'Responsable matériel',com:'Communication'};
+const RTABS={pres:['dash','treso','partners','secr','mat','club','staffacc'],tres:['dash','treso'],spon:['dash','partners'],secr:['dash','secr'],mat:['dash','mat'],com:['club','partners']};
+const TABL={dash:'Tableau de bord',treso:'Trésorerie',partners:'Partenariats',secr:'Secrétariat',mat:'Matériel',club:'Identité du club',staffacc:'Comptes'};
+const eur=n=>Math.round(n).toLocaleString('fr-FR')+' €';
+const ADM=()=>S.admins.find(a=>a.id===ses.aid)||S.admins[0];
+const finTot=()=>{let i=0,o=0;for(const x of S.fin.ops)x.t==='in'?i+=x.m:o+=x.m;return{i,o,sol:i-o}};
+const catTot=c=>S.fin.ops.filter(x=>x.cat===c).reduce((a,x)=>a+x.m,0);
+const cotTot=()=>{let du=0,v=0,imp=0;for(const p of S.players){const c=S.cotis[p.id];du+=c.du;v+=Math.min(c.v,c.du);if(c.v<c.du)imp++}return{du,v,imp}};
+const visualsFor=pid=>{let n=0;for(const id in S.sheets){const m=S.events.find(e=>e.id===id);if(!m)continue;const pa=PA(S.mp[id])||PA(S.sp);if(!pa||pa.id!==pid)continue;for(const t of ['E1','R'])if(S.sheets[id][t].pub)n++}return n};
+const bar2=(v,max,cls='')=>`<div class="meter" style="margin:4px 0"><i class="${cls}" style="width:${max?Math.min(100,v/max*100):0}%"></i></div>`;
+function aDash(){
+  const f=finTot(),c=cotTot(),signed=S.partners.filter(x=>x.st==='sign'||x.st==='paye'),pm=signed.reduce((a,x)=>a+x.mt,0),lic=S.players.filter(p=>S.lic[p.id]==='ok').length;
+  const low=S.inv.filter(x=>x.qte<x.min),soon=S.dl.filter(d=>!d.done&&diff(d.date,T)<=30).sort((a,b)=>a.date.localeCompare(b.date)),ren=S.partners.filter(x=>(x.st==='sign'||x.st==='paye')&&x.fin&&diff(x.fin,T)<=60);
+  const al=[...soon.map(d=>`<li class="${d.date<T?'t-out':''}">${d.date<T?'En retard':'Le '+fmt(d.date)} · ${esc(d.lib)} <span class="small">(${esc(d.resp)})</span></li>`),...low.map(x=>`<li class="t-rep">Stock bas : ${esc(x.nom)} (${x.qte} pour ${x.min} minimum)</li>`),...(c.imp?[`<li class="t-rep">${c.imp} cotisations pas entièrement réglées</li>`]:[]),...ren.map(x=>`<li>Partenariat à renouveler : ${esc(x.name)}, fin le ${fmt(x.fin)}</li>`)].join('');
+  return `<h2>Tableau de bord du club</h2><p class="muted">Vue d’ensemble pour le bureau. Chaque responsable voit le détail dans son module.</p>
+  <div class="counts"><div class="cnt"><b class="${f.sol<0?'t-out':''}">${eur(f.sol)}</b>trésorerie actuelle<div class="small">${eur(f.i)} de recettes · ${eur(f.o)} de dépenses</div></div>
+   <div class="cnt"><b>${eur(c.v)}</b>cotisations encaissées sur ${eur(c.du)}${bar2(c.v,c.du)}</div>
+   <div class="cnt"><b>${eur(pm)}</b>de partenariats signés (${signed.length})${bar2(pm,S.fin.budget['Partenariats'])}<div class="small">objectif ${eur(S.fin.budget['Partenariats'])}</div></div>
+   <div class="cnt"><b>${lic}/${S.players.length}</b>licences validées${bar2(lic,S.players.length)}</div></div>
+  <div class="box"><h3>À surveiller</h3><ul>${al||'<li>Rien d’urgent.</li>'}</ul></div>`;
+}
+let trT='journal';
+function aTreso(){
+  const f=finTot(),c=cotTot();
+  const seg=`<div class="seg" style="margin:10px 0">${[['journal','Journal'],['budget','Budget'],['cotis','Cotisations']].map(([k,l])=>`<button data-a="trt" data-v="${k}" aria-pressed="${trT===k}">${l}</button>`).join('')}${DL?'<button data-a="csv">Exporter en CSV</button>':''}</div>`;
+  let body='';
+  if(trT==='journal'){
+    const ops=S.fin.ops.slice().sort((a,b)=>b.date.localeCompare(a.date));
+    body=`<div class="cols"><div><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th style="text-align:right">Montant</th><th></th></tr></thead><tbody>${ops.map(x=>`<tr><td>${fmt(x.date)}</td><td>${esc(x.lib)}</td><td class="small">${esc(x.cat)}</td><td style="text-align:right;white-space:nowrap" class="${x.t==='in'?'t-ok':'t-out'}">${x.t==='in'?'+':'−'} ${eur(x.m)}</td><td>${conf('delop-'+x.id,'Suppr.')}</td></tr>`).join('')}</tbody></table></div></div>
+    <form class="box" data-f="addop"><h3>Nouvelle opération</h3><p class="small" style="margin:0">Recette ou dépense selon la catégorie choisie.</p><label for="op-l">Libellé</label><input id="op-l" name="lib" required placeholder="Ex. Car déplacement J10"><label for="op-c">Catégorie</label><select id="op-c" name="cat"><optgroup label="Recettes">${CATI.map(c=>`<option>${c}</option>`).join('')}</optgroup><optgroup label="Dépenses">${CATO.map(c=>`<option>${c}</option>`).join('')}</optgroup></select><div class="cols" style="gap:10px"><div><label for="op-m">Montant (€)</label><input id="op-m" name="m" type="number" min="0" step="0.01" required></div><div><label for="op-d">Date</label><input id="op-d" name="date" type="date" value="${T}"></div></div><p></p><button class="pri" type="submit">Enregistrer</button></form></div>`;
+  }else if(trT==='budget'){
+    const row=c=>{const b=S.fin.budget[c]||0,r=catTot(c);return `<tr><td>${c}</td><td style="text-align:right;white-space:nowrap">${eur(r)}</td><td style="text-align:right"><input type="number" min="0" step="50" value="${b}" data-bud="${esc(c)}" aria-label="Budget ${esc(c)}" style="width:110px;min-height:36px;text-align:right"></td><td style="width:34%">${bar2(r,b,r>b&&CATO.includes(c)?'over':'')}<span class="small">${b?Math.round(r/b*100):0} %</span></td></tr>`};
+    const bi=CATI.reduce((a,c)=>a+(S.fin.budget[c]||0),0),bo=CATO.reduce((a,c)=>a+(S.fin.budget[c]||0),0);
+    body=`<p class="muted">Budget prévisionnel de la saison et réalisé à date. Les montants du prévisionnel se modifient directement.</p><div class="cols"><div><h3>Recettes · prévu ${eur(bi)}</h3><table><thead><tr><th>Catégorie</th><th style="text-align:right">Réalisé</th><th style="text-align:right">Prévu</th><th></th></tr></thead><tbody>${CATI.map(row).join('')}</tbody></table></div><div><h3>Dépenses · prévu ${eur(bo)}</h3><table><thead><tr><th>Catégorie</th><th style="text-align:right">Réalisé</th><th style="text-align:right">Prévu</th><th></th></tr></thead><tbody>${CATO.map(row).join('')}</tbody></table></div></div><p class="small">Résultat prévisionnel : ${eur(bi-bo)}. Résultat à date : ${eur(f.sol)}.</p>`;
+  }else{
+    const rows=S.players.slice().sort(byName).map(p=>{const k=S.cotis[p.id],reste=Math.max(0,k.du-k.v),st=reste===0?'<span class="t-ok">Réglée</span>':k.v?'<span class="t-rep">Partielle</span>':'<span class="t-out">À régler</span>';
+      return `<tr><td>${esc(lab(p))}</td><td style="text-align:right">${eur(k.v)} / ${eur(k.du)}</td><td>${st}${k.mode?' <span class="small">· '+esc(k.mode)+'</span>':''}</td><td>${reste?`<button data-a="pay" data-id="${p.id}">Encaisser ${eur(reste)}</button> <a class="btn" style="min-height:36px;padding:0 10px" href="https://wa.me/${waNum(p.tel)}?text=${encodeURIComponent('Bonjour '+p.prenom+', petit rappel du club : il reste '+eur(reste)+' sur ta cotisation de la saison. Merci ! La trésorerie')}" target="_blank" rel="noopener">Relancer</a>`:''}</td></tr>`}).join('');
+    body=`<div class="row" style="margin:6px 0 10px"><span>Tarif de la saison :</span><input type="number" min="0" step="5" value="${S.fin.tarif}" data-tarif="1" aria-label="Tarif cotisation" style="width:110px;min-height:40px"><span class="small">€ par joueur · ${eur(c.v)} encaissés sur ${eur(c.du)} · ${c.imp} à relancer</span></div>
+    <label for="pm" class="small">Mode de paiement des prochains encaissements</label><select id="pm" data-pmode="1" style="max-width:240px">${['CB','Chèque','Virement','Espèces','Pass’Sport'].map(x=>`<option ${pmode===x?'selected':''}>${x}</option>`).join('')}</select>
+    <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Joueur</th><th style="text-align:right">Versé</th><th>Statut</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="small">Chaque encaissement est ajouté automatiquement au journal de trésorerie.</p>`;
+  }
+  return `<h2>Trésorerie</h2><div class="counts"><div class="cnt"><b class="${f.sol<0?'t-out':''}">${eur(f.sol)}</b>solde</div><div class="cnt"><b class="t-ok">${eur(f.i)}</b>recettes</div><div class="cnt"><b class="t-out">${eur(f.o)}</b>dépenses</div></div>${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}${seg}${body}`;
+}
+let pmode='CB',paOpen='';
+function aPartners(){
+  const ms=S.events.filter(e=>e.type==='match'&&e.date>=T).sort((a,b)=>a.date.localeCompare(b.date));
+  const opt=(sel,none)=>`<option value="">${none}</option>`+S.partners.filter(x=>x.st!=='pros').map(x=>`<option value="${x.id}" ${sel===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+  const signed=S.partners.filter(x=>x.st==='sign'||x.st==='paye'),tot=signed.reduce((a,x)=>a+x.mt,0),obj=S.fin.budget['Partenariats']||0;
+  const col=st=>`<div class="kcol"><h3>${PST[st]} <span class="small">${S.partners.filter(x=>x.st===st).length}</span></h3>${S.partners.filter(x=>x.st===st).map(x=>`<button class="kcard" data-a="paopen" data-id="${x.id}" aria-expanded="${paOpen===x.id}"><span class="row" style="gap:10px">${pLogo(x,36)}<b>${esc(x.name)}</b></span><span class="small">${x.mt?eur(x.mt):'Montant à définir'}${x.fin&&st!=='pros'?' · jusqu’au '+fmt(x.fin):''}</span></button>`).join('')||'<p class="small">Aucun</p>'}</div>`;
+  const cur=S.partners.find(x=>x.id===paOpen);
+  const det=cur?`<form class="box" data-f="editpa" data-id="${cur.id}"><div class="row" style="justify-content:space-between"><div class="row">${pLogo(cur,56)}<h3>${esc(cur.name)}</h3></div><button type="button" data-a="paopen" data-id="">Fermer</button></div>
+   <div class="cols" style="gap:10px"><div><label for="pe-s">Statut</label><select id="pe-s" name="st">${Object.entries(PST).map(([k,l])=>`<option value="${k}" ${cur.st===k?'selected':''}>${l}</option>`).join('')}</select></div><div><label for="pe-m">Montant de la saison (€)</label><input id="pe-m" name="mt" type="number" min="0" step="50" value="${cur.mt||0}"></div><div><label for="pe-f">Fin du contrat</label><input id="pe-f" name="fin" type="date" value="${cur.fin||''}"></div></div>
+   <label for="pe-c">Contact</label><input id="pe-c" name="contact" value="${esc(cur.contact||'')}" placeholder="Nom, téléphone, e-mail">
+   <fieldset style="border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:8px 12px"><legend>Contreparties</legend>${Object.entries(CTR).map(([k,l])=>`<label class="ck"><input type="checkbox" name="ctr" value="${k}" ${(cur.ctr||[]).includes(k)?'checked':''}> ${l}</label>`).join('')}</fieldset>
+   <label for="pe-n">Notes</label><textarea id="pe-n" name="notes" rows="2">${esc(cur.notes||'')}</textarea>
+   <div class="box" style="background:var(--bg)"><b>Bilan pour le partenaire</b><p style="margin:6px 0">${visualsFor(cur.id)} visuel${visualsFor(cur.id)>1?'s':''} de composition publié${visualsFor(cur.id)>1?'s':''} avec son logo cette saison${(cur.ctr||[]).length?' · contreparties : '+cur.ctr.map(k=>CTR[k].toLowerCase()).join(', '):''}.</p><button type="button" data-a="parep" data-id="${cur.id}">Copier le bilan à envoyer</button></div>
+   <div class="row"><button class="pri" type="submit">Enregistrer</button>${cur.st==='sign'&&cur.mt?`<button type="button" data-a="paencaisse" data-id="${cur.id}">Encaisser ${eur(cur.mt)} en trésorerie</button>`:''}${conf('delpa-'+cur.id,'Retirer le partenaire')}</div></form>`:'';
+  return `<h2>Partenariats</h2><div class="counts"><div class="cnt"><b>${eur(tot)}</b>signés sur un objectif de ${eur(obj)}${bar2(tot,obj)}</div><div class="cnt"><b>${signed.length}</b>partenaires actifs</div><div class="cnt"><b>${S.partners.filter(x=>x.st==='disc'||x.st==='pros').length}</b>en prospection</div></div>
+  ${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}${det}
+  <div class="kanban">${['pros','disc','sign','paye'].map(col).join('')}</div>
+  <div class="cols" style="margin-top:16px"><form class="box" data-f="addpa"><h3>Ajouter un partenaire</h3><label for="pn">Nom</label><input id="pn" name="name" required placeholder="Ex. Garage du Port"><label for="pu">Site ou page (facultatif)</label><input id="pu" name="url" type="url" placeholder="https://"><label for="pl">Logo</label><input id="pl" type="file" accept="image/*" data-up="plogo"><p class="small">${pendLogo?'Logo prêt.':'PNG ou JPG, fond clair de préférence.'}</p><button class="pri" type="submit">Ajouter comme prospect</button></form>
+  <div><div class="box"><h3>Partenaire de la saison</h3><p class="small">Affiché sur tous les visuels, sauf si un match a son propre partenaire.</p><select data-sp="1">${opt(S.sp,'Aucun')}</select></div>
+   <div class="box"><h3>Partenaire du match</h3>${ms.map(m=>`<label for="mp-${m.id}">${evLab(m)} · ${fmt(m.date)}</label><select id="mp-${m.id}" data-mp="${m.id}">${opt(S.mp[m.id]||'','Partenaire de la saison')}</select>`).join('')||'<p>Aucun match à venir.</p>'}</div></div></div>`;
+}
+function aSecr(){
+  const L={ok:'Validée',cours:'En cours',todo:'À faire'},n=k=>S.players.filter(p=>S.lic[p.id]===k).length;
+  const dls=S.dl.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  return `<h2>Secrétariat</h2><div class="counts"><div class="cnt"><b class="t-ok">${n('ok')}</b>licences validées</div><div class="cnt"><b class="t-rep">${n('cours')}</b>en cours</div><div class="cnt"><b class="t-out">${n('todo')}</b>à faire</div></div>
+  <div class="cols"><div><h3 style="margin-bottom:8px">Licences des joueurs</h3><p class="small">Suivi administratif seulement : le dossier officiel se fait sur l’espace fédéral. Aucune donnée médicale ici.</p><div class="scroll"><table class="stack"><thead><tr><th>Joueur</th><th>Licence</th></tr></thead><tbody>${S.players.slice().sort((a,b)=>({todo:0,cours:1,ok:2}[S.lic[a.id]]-{todo:0,cours:1,ok:2}[S.lic[b.id]])||byName(a,b)).map(p=>`<tr><td>${esc(lab(p))}</td><td><select data-lic="${p.id}" aria-label="Licence ${esc(lab(p))}" style="min-height:36px;max-width:160px">${Object.entries(L).map(([k,l])=>`<option value="${k}" ${S.lic[p.id]===k?'selected':''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></div>
+  <div><h3 style="margin-bottom:8px">Échéancier du club</h3>${dls.map(d=>`<div class="msg"><label class="ck" style="margin:0"><input type="checkbox" data-dl="${d.id}" ${d.done?'checked':''}> <span><b style="${d.done?'text-decoration:line-through;opacity:.6':''}">${esc(d.lib)}</b><span class="small ${!d.done&&d.date<T?'t-out':''}"> · ${!d.done&&d.date<T?'en retard, ':''}${fmt(d.date)} · ${esc(d.resp)}</span></span></label>${conf('deldl-'+d.id,'Suppr.')}</div>`).join('')}
+   <form class="box" data-f="adddl"><h3>Ajouter une échéance</h3><label for="dl-l">Intitulé</label><input id="dl-l" name="lib" required placeholder="Ex. Envoi des convocations à l’AG"><div class="cols" style="gap:10px"><div><label for="dl-d">Date</label><input id="dl-d" name="date" type="date" value="${add(T,14)}" required></div><div><label for="dl-r">Responsable</label><select id="dl-r" name="resp">${Object.values(ROLE).map(r=>`<option>${r}</option>`).join('')}</select></div></div><p></p><button class="pri" type="submit">Ajouter</button></form></div></div>`;
+}
+function aMat(){
+  const cats=[...new Set(S.inv.map(x=>x.cat))];
+  return `<h2>Matériel</h2><div class="counts"><div class="cnt"><b>${S.inv.length}</b>articles suivis</div><div class="cnt"><b class="t-rep">${S.inv.filter(x=>x.qte<x.min).length}</b>en stock bas</div><div class="cnt"><b>${S.inv.filter(x=>x.pret).length}</b>prêtés</div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Article</th><th>Catégorie</th><th>Quantité</th><th>État</th><th>Prêt</th><th></th></tr></thead><tbody>${S.inv.slice().sort((a,b)=>a.cat.localeCompare(b.cat)||a.nom.localeCompare(b.nom)).map(x=>`<tr><td><b>${esc(x.nom)}</b>${x.qte<x.min?' <span class="tag t-rep">stock bas</span>':''}</td><td>${esc(x.cat)}</td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><button data-a="qte" data-id="${x.id}" data-v="-1" aria-label="Retirer un" style="min-height:36px;padding:0 10px">−</button><b style="min-width:28px;text-align:center">${x.qte}</b><button data-a="qte" data-id="${x.id}" data-v="1" aria-label="Ajouter un" style="min-height:36px;padding:0 10px">+</button><span class="small">min. ${x.min}</span></div></td><td><select data-etat="${x.id}" style="min-height:36px;max-width:120px">${['Neuf','Bon','Usé','À remplacer'].map(e=>`<option ${x.etat===e?'selected':''}>${e}</option>`).join('')}</select></td><td><input data-pret="${x.id}" value="${esc(x.pret)}" placeholder="Disponible" style="min-height:36px"></td><td>${conf('delinv-'+x.id,'Suppr.')}</td></tr>`).join('')}</tbody></table></div>
+  <form class="box" data-f="addinv"><h3>Ajouter un article</h3><div class="cols" style="gap:10px"><div><label for="iv-n">Article</label><input id="iv-n" name="nom" required></div><div><label for="iv-c">Catégorie</label><input id="iv-c" name="cat" list="iv-cats" required><datalist id="iv-cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div><label for="iv-q">Quantité</label><input id="iv-q" name="qte" type="number" min="0" value="1"></div><div><label for="iv-m">Minimum souhaité</label><input id="iv-m" name="min" type="number" min="0" value="1"></div></div><p></p><button class="pri" type="submit">Ajouter</button></form>`;
+}
+function aStaff(){
+  return `<h2>Comptes</h2><p class="muted">Le président crée les accès du bureau et du staff. Chaque membre du bureau ne voit que les modules de sa fonction ; aucun compte du bureau ne voit les données de santé des joueurs.</p>${flash?`<p class="tag t-ok">${esc(flash)}</p>`:''}
+  <div class="cols"><div><h3 style="margin-bottom:8px">Bureau du club (${S.admins.length})</h3><table class="stack"><thead><tr><th>Nom</th><th>Fonction</th><th>Accès</th><th>Identifiant</th><th></th></tr></thead><tbody>${S.admins.map(x=>`<tr><td>${esc(x.nom)}</td><td>${ROLE[x.role]}</td><td class="small">${RTABS[x.role].map(t=>TABL[t]).join(', ')}</td><td>${esc(x.login)}</td><td>${x.id!==ses.aid?conf('delad-'+x.id,'Retirer'):''}</td></tr>`).join('')}</tbody></table>
+   <form class="box" data-f="addad"><h3>Ajouter un membre du bureau</h3><label for="ad-n">Nom</label><input id="ad-n" name="nom" required><label for="ad-r">Fonction</label><select id="ad-r" name="role">${Object.entries(ROLE).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><label for="ad-l">Identifiant</label><input id="ad-l" name="login" required pattern="[a-zA-Z0-9]{3,20}"><label for="ad-c">Code (4 chiffres)</label><input id="ad-c" name="pin" inputmode="numeric" pattern="[0-9]{4}" required><p></p><button class="pri" type="submit">Créer l'accès</button></form></div>
+  <div><h3 style="margin-bottom:8px">Staff sportif (${S.staff.length})</h3><table class="stack"><thead><tr><th>Nom</th><th>Rôle</th><th>Identifiant</th><th></th></tr></thead><tbody>${S.staff.map(x=>`<tr><td>${esc(x.nom)}</td><td>${esc(x.role)}</td><td>${esc(x.login)}</td><td>${S.staff.length>1?conf('delst-'+x.id,'Retirer'):''}</td></tr>`).join('')}</tbody></table>
+  <form class="box" data-f="addst"><h3>Ajouter un membre du staff</h3><label for="sn">Nom</label><input id="sn" name="nom" required><label for="sr">Rôle</label><select id="sr" name="role"><option>Entraîneur</option><option>Entraîneur adjoint</option><option>Préparateur physique</option><option>Soigneur / kiné</option><option>Manager d'équipe</option></select><label for="sl">Identifiant</label><input id="sl" name="login" required pattern="[a-zA-Z0-9]{3,20}"><label for="sc">Code (4 chiffres)</label><input id="sc" name="pin" inputmode="numeric" pattern="[0-9]{4}" required><p></p><button class="pri" type="submit">Créer l'accès</button></form></div></div>`;
+}
+/* ---------- visuel de composition ---------- */
+const POS={1:[370,375],2:[540,375],3:[710,375],4:[455,478],5:[625,478],6:[250,585],8:[540,585],7:[830,585],9:[420,692],10:[610,795],12:[360,900],13:[720,900],11:[150,952],14:[930,952],15:[540,1028]};
+const shortN=p=>p?((p.prenom||'')[0]?(p.prenom[0]+'. '):'')+p.nomF:'—';
+const vCache=new Map();
+function loadImg(src){return new Promise(r=>{if(!src)return r(null);const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src})}
+async function compoPNG(t){
+  const m=matchEv(),sh=sheetOf(t),b=S.brand,cs=getComputedStyle(document.documentElement),c1=cs.getPropertyValue('--deep').trim()||'#0f3d2e',c2=cs.getPropertyValue('--acc').trim()||'#2e8b57',fg=cs.getPropertyValue('--onDeep').trim()||'#fff';
+  const key=JSON.stringify([t,m&&m.id,(partnerFor(m)||{}).id,(partnerFor(m)||{}).name,sh.slots,sh.slots.map(id=>P(id)?P(id).nom:''),b.name,b.logo.length,c1,c2]);
+  if(vCache.has(key))return vCache.get(key);
+  try{await document.fonts.load('700 40px "Barlow Condensed"');await document.fonts.load('600 20px Barlow')}catch(e){}
+  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F=(w,sz,fam)=>`${w} ${sz}px ${fam==='c'?'"Barlow Condensed", "Arial Narrow", sans-serif':'Barlow, Arial, sans-serif'}`;
+  x.fillStyle=c1;x.fillRect(0,0,W,H);
+  // pelouse
+  const top=320,bot=1110;for(let i=0;i<8;i++){x.fillStyle=i%2?'rgba(255,255,255,.05)':'rgba(255,255,255,.09)';x.fillRect(60,top+i*(bot-top)/8,W-120,(bot-top)/8)}
+  x.strokeStyle='rgba(255,255,255,.28)';x.lineWidth=3;x.strokeRect(60,top,W-120,bot-top);
+  x.setLineDash([14,12]);x.beginPath();x.moveTo(60,top+(bot-top)*.5);x.lineTo(W-60,top+(bot-top)*.5);x.stroke();x.setLineDash([]);
+  x.fillStyle=c2;x.fillRect(0,0,W,14);x.fillRect(0,H-14,W,14);
+  // en-tête
+  const logo=await loadImg(b.logo&&b.logo.startsWith('data:image/')?b.logo:'');let tx=60;
+  if(logo){x.save();x.beginPath();x.arc(60+80,40+90,80,0,7);x.fillStyle='#fff';x.fill();x.clip();x.drawImage(logo,60,50,160,160);x.restore();tx=250}
+  x.fillStyle=fg;x.textBaseline='alphabetic';x.font=F(700,40,'c');x.fillText((b.name||'').toUpperCase(),tx,90);
+  const pa=partnerFor(m);{let fs=86;x.font=F(700,fs,'c');const lim=(pa?W-60-200-24:W-60)-tx;while(x.measureText('COMPOSITION').width>lim&&fs>40){fs-=2;x.font=F(700,fs,'c')}x.fillText('COMPOSITION',tx,170)}
+  if(pa){const bx=W-60-200,by=50;x.fillStyle='rgba(255,255,255,.95)';x.beginPath();x.roundRect(bx,by,200,180,16);x.fill();x.fillStyle=c1;x.textAlign='center';x.font=F(700,20,'c');x.fillText(S.mp[m&&m.id]?'PARTENAIRE DU MATCH':'PARTENAIRE',bx+100,by+30);const pl=await loadImg(pa.logo&&pa.logo.startsWith('data:image/')?pa.logo:'');if(pl){const k=Math.min(160/pl.width,90/pl.height);x.drawImage(pl,bx+100-pl.width*k/2,by+42+(90-pl.height*k)/2,pl.width*k,pl.height*k)}x.font=F(700,24,'c');let pn=pa.name;while(x.measureText(pn).width>180&&pn.length>4)pn=pn.slice(0,-2)+'…';x.fillText(pn,bx+100,pl?by+164:by+100);x.textAlign='left';x.fillStyle=fg}
+  x.font=F(700,40,'c');x.fillStyle=c2;x.fillText(TEAMS[t].toUpperCase(),tx,218);
+  x.fillStyle=fg;x.font=F(600,28);const ml=m?`${m.j?'J'+m.j+' · ':''}${m.dom===false?'à l’extérieur':'à domicile'} contre ${m.adv||''} · ${fmt(m.date)} · ${t==='R'?(m.heureR||m.heure):m.heure}`:'';x.fillText(ml,60,285);
+  // joueurs
+  x.textAlign='center';
+  for(let i=1;i<=15;i++){const[px,py]=POS[i],pl=P(sh.slots[i]);
+    x.beginPath();x.arc(px,py,30,0,7);x.fillStyle=c2;x.fill();x.lineWidth=4;x.strokeStyle='#fff';x.stroke();
+    x.fillStyle=lum(c2.startsWith('#')?c2:'#888888')>.45?'#10221b':'#fff';x.font=F(700,32,'c');x.fillText(String(i),px,py+11);
+    let nm=shortN(pl);x.font=F(700,28,'c');while(x.measureText(nm).width>230&&nm.length>4)nm=nm.slice(0,-2)+'…';
+    x.fillStyle='rgba(0,0,0,.35)';const w=x.measureText(nm).width+20;x.beginPath();x.roundRect(px-w/2,py+38,w,38,10);x.fill();
+    x.fillStyle='#fff';x.fillText(nm,px,py+67)}
+  // banc
+  x.textAlign='left';x.fillStyle=fg;x.font=F(700,34,'c');x.fillText('REMPLAÇANTS',60,1165);
+  x.font=F(600,26);for(let k=0;k<8;k++){const i=16+k,col=k<4?0:1,row=k%4,px=60+col*500,py=1210+row*34,pl=P(sh.slots[i]);x.fillStyle=c2;x.font=F(700,28,'c');x.fillText(String(i),px,py);x.fillStyle=fg;x.font=F(600,26);x.fillText(pl?pl.prenom+' '+pl.nomF:'—',px+46,py)}
+  x.textAlign='right';x.globalAlpha=.6;x.font=F(600,20);x.fillText('Club Manager',W-60,1320);x.globalAlpha=1;
+  const url=c.toDataURL('image/png');vCache.set(key,url);return url;
+}
+function compoText(t){const m=matchEv(),sh=sheetOf(t);if(!m)return'';const L=[`${S.brand.name} · Composition ${TEAMS[t]}`,`${m.j?'J'+m.j+' · ':''}${m.dom===false?'Extérieur':'Domicile'} contre ${m.adv} · ${fmt(m.date)} · ${t==='R'?(m.heureR||m.heure):m.heure}`,''];for(let i=1;i<=23;i++){if(i===16)L.push('','Remplaçants :');const pl=P(sh.slots[i]);L.push(`${i}. ${pl?pl.prenom+' '+pl.nomF:'—'}`)}return L.join('\n')}
+function afterRender(){for(const im of document.querySelectorAll('img[data-compo]')){const t=im.dataset.compo;compoPNG(t).then(u=>{if(im.isConnected){im.src=u;im.classList.add('ready')}})}}
+let DL=null;try{if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{DL=d;if(DL)render()},()=>{})}else{DL={save:({filename,data})=>{const bl=data instanceof Blob?data:new Blob([data],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(bl);const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return Promise.resolve()}}}}catch(e){}
+/* ---------- rendu ---------- */
+const app=document.getElementById('app'),dr=document.getElementById('drawer'),veil=document.getElementById('veil');
+function render(){render0();afterRender()}
+function render0(){
+  applyBrand();
+  if(!clubIn){ses=null;app.innerHTML=codeView();return}
+  if(!ses){app.innerHTML=loginView();return}
+  if(ses.role==='admin'){
+    const a=ADM(),tabs=RTABS[a.role],V={dash:aDash,treso:aTreso,partners:aPartners,secr:aSecr,mat:aMat,club:sClub,staffacc:aStaff};if(!tabs.includes(tab))tab=tabs[0];
+    app.innerHTML=bar()+nav(tabs.map(t=>[t,TABL[t]]))+`<main class="band"><div class="wrap">${V[tab]()}</div></main>`;
+  }else if(ses.role==='staff'){
+    const unread=S.inbox.filter(m=>!m.read).length,pend=S.cases.filter(c=>c.pending&&!c.closed).length;
+    const V={board:sBoard,season:sSeason,sheet:sSheet,check:sCheck,cal:sCal,med:sMed,squad:sSquad,inbox:sInbox};
+    if(!V[tab])tab='board';
+    app.innerHTML=bar()+nav([['board','Tableau'],['season','Saison et classement'],['sheet','Feuille de match'],['med','Infirmerie',pend],['check','Point de la semaine'],['cal','Calendrier'],['squad','Effectif'],['inbox','Notifications',unread]])+`<main class="band"><div class="wrap">${V[tab]()}</div></main>`;
+  }else{
+    if(!P(ses.pid)){ses=null;return render()}
+    const V={me:pMe,home:pHome,season:pSeason,check:pCheck,report:pReport,proto:pProto};
+    if(!V[tab])tab='home';
+    app.innerHTML=bar()+nav([['home','Accueil'],['season','Saison et classement'],['check','Point de la semaine'],['report','Signaler un pépin'],['proto','Ma reprise',actives(ses.pid).length],['me','Mon compte']])+`<main class="band"><div class="wrap" style="max-width:720px">${V[tab]()}</div></main>`;
+  }
+}
+
+const openD=h=>{dr.innerHTML=h;dr.classList.add('on');veil.classList.add('on')};
+const shut=()=>{dr.classList.remove('on');veil.classList.remove('on')};
+const commit=()=>{save();render();if(dr.classList.contains('on')&&dr.dataset.p&&P(dr.dataset.p))dr.innerHTML=drawerPlayer(P(dr.dataset.p))};
+
+function act(a,el){
+  const id=el.dataset.id;
+  if(a!=='arm')armed='';
+  switch(a){
+    case 'logout':ses=null;tab='';lerr='';flash='';shut();break;
+    case 'tab':tab=el.dataset.t;flash='';shut();window.scrollTo(0,0);break;
+    case 'filt':filtre=el.dataset.v;break;
+    case 'trt':trT=el.dataset.v;flash='';break;
+    case 'paopen':paOpen=paOpen===id?'':id;flash='';break;
+    case 'pay':{const p=P(id),k=S.cotis[id],r=Math.max(0,k.du-k.v);if(r){k.v+=r;k.mode=pmode;S.fin.ops.push({id:uid(),date:T,lib:'Cotisation '+p.prenom+' '+p.nomF,cat:'Cotisations',t:'in',m:r});flash='Cotisation de '+p.prenom+' encaissée ('+eur(r)+', '+pmode+'), ajoutée au journal.'}break}
+    case 'paencaisse':{const x=PA(id);if(x){x.st='paye';S.fin.ops.push({id:uid(),date:T,lib:'Partenariat '+x.name,cat:'Partenariats',t:'in',m:x.mt});flash=eur(x.mt)+' encaissés et ajoutés à la trésorerie.'}break}
+    case 'parep':{const x=PA(id);const n=visualsFor(id);const txt=`Bonjour,\n\nVoici le bilan de notre partenariat pour la saison avec ${S.brand.name} :\n- ${n} visuel${n>1?'s':''} de composition publié${n>1?'s':''} avec votre logo\n${(x.ctr||[]).map(k=>'- '+CTR[k]).join('\n')}\n\nMerci pour votre soutien !\n${S.brand.name}`;try{navigator.clipboard.writeText(txt).then(()=>{},()=>{})}catch(e){}flash='Bilan copié : colle-le dans un e-mail au partenaire.';break}
+    case 'qte':{const x=S.inv.find(i=>i.id===id);if(x)x.qte=Math.max(0,x.qte+(+el.dataset.v));break}
+    case 'csv':{const rows=[['Date','Libellé','Catégorie','Type','Montant']].concat(S.fin.ops.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.lib,x.cat,x.t==='in'?'Recette':'Dépense',String(x.m).replace('.',',')]));const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\n');DL.save({filename:'tresorerie-'+T+'.csv',data:csv}).then(()=>{flash='Journal exporté.';render()},e=>{flash=e&&e.code==='declined'?'Export annulé.':'Export impossible ici.';render()});return}
+    case 'expa':{const id='pa'+uid();S.partners.push({id,name:'Garage du Port',url:'',logo:''});if(!S.sp)S.sp=id;flash='Partenaire d’exemple ajouté et choisi pour la saison.';break}
+    case 'leaveclub':clubIn=false;ses=null;lerr='';try{localStorage.removeItem('cm-club')}catch(e){}break;
+    case 'dlcompo':{const t=sheetT,m=matchEv();compoPNG(t).then(u=>fetch(u)).then(r=>r.blob()).then(bl=>DL.save({filename:`composition-${t==='E1'?'equipe-1':'reserve'}-${m?m.date:''}.png`,data:bl})).then(()=>{flash='Image enregistrée.';render()},e=>{flash=e&&e.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible ici.';render()});return}
+    case 'copycompo':{try{navigator.clipboard.writeText(compoText(sheetT)).then(()=>{},()=>{})}catch(e){}flash='Texte de la composition copié : colle-le dans le groupe WhatsApp de l\'équipe.';break}
+    case 'nophoto':delete P(ses.pid).photo;flash='Photo retirée.';break;
+    case 'ex':S.brand.logo=LOGO_EX;S.brand.name='FFC';extract(LOGO_EX,c=>{if(c){S.brand.c1=c.c1;S.brand.c2=c.c2}flash='Logo d\'exemple appliqué, couleurs tirées du logo.';commit()});return;
+    case 'recolor':extract(S.brand.logo,c=>{if(c){S.brand.c1=c.c1;S.brand.c2=c.c2;flash='Couleurs recalculées depuis le logo.'}commit()});return;
+    case 'debrand':S.brand={name:S.brand.name,logo:'',c1:'',c2:''};flash='Style par défaut rétabli.';break;
+    case 'tcase':openC.has(id)?openC.delete(id):openC.add(id);break;
+    case 'vue':vue=el.dataset.v;break;
+    case 'sqsort':sqSort=el.dataset.v;break;
+    case 'openp':dr.dataset.p=id;openD(drawerPlayer(P(id)));return;
+    case 'editp':dr.dataset.p='';openD(drawerEdit(id?P(id):null));return;
+    case 'shut':shut();return;
+    case 'copylast':copyLast();break;
+    case 'auto2':autoBoth();break;
+    case 'compose':compose();break;
+    case 'steam':sheetT=el.dataset.v;break;
+    case 'sseason':seasonT=el.dataset.v;break;
+    case 'pub':sheetOf(sheetT).pub=true;flash='Convocation publiée et visuel créé.';note('Convocation '+TEAMS[sheetT]+' publiée pour le match du '+fmt(matchEv().date)+'.');break;
+    case 'rel':{const wk=weekKey();S.rlog[wk]=S.rlog[wk]||{};S.rlog[wk][id]={d:T,c:el.dataset.c};save();setTimeout(render,0);return}
+    case 'copysms':{const p=P(id);const txt=relMsg(p);try{navigator.clipboard.writeText(txt).then(()=>{},()=>{})}catch(e){}const wk=weekKey();S.rlog[wk]=S.rlog[wk]||{};S.rlog[wk][id]={d:T,c:'sms'};flash='SMS pour '+p.prenom+' copié : colle-le dans ta messagerie ('+telF(p.tel)+').';break}
+    case 'read':{const m=S.inbox.find(m=>m.id===id);if(m)m.read=true;break}
+    case 'readall':S.inbox.forEach(m=>m.read=true);break;
+    case 'valid':{const c=S.cases.find(c=>c.id===id);if(!c)break;c.pending=false;if(el.dataset.g==='commo'){c.type='commo';c.u19=age(P(c.pid),c.date)<19;c.second=false;c.pal=[false,false,false,false];c.certif=false}else c.g=el.dataset.g;break}
+    case 'close':{const c=S.cases.find(c=>c.id===id);if(c){c.closed=true;c.fin=T}break}
+    case 'rsvp':{const e=S.events.find(e=>e.id===id);if(e){e.rsvp[ses.pid]=el.dataset.v;if(el.dataset.v==='non')note(P(ses.pid).nom+' sera absent : '+(e.type==='match'?'match':'entraînement')+' du '+fmt(e.date)+'.')}break}
+    case 'arm':{const k=el.dataset.k;if(armed!==k){armed=k;render();if(k.startsWith('delp-'))dr.innerHTML=drawerEdit(P(k.slice(5)));return}armed='';
+      if(k==='reset'){try{localStorage.removeItem(K);localStorage.removeItem('cm-club')}catch(e){}S=seed();S.brand={name:'XV de démonstration',logo:'',c1:'',c2:'',code:'DEMO29'};S.rcfg={on:true,canal:'wa',jour:'vendredi',heure:'12:00'};S.rlog={};for(const p of S.players){const k=p.nom.indexOf(' ');p.prenom=p.nom.slice(0,k);p.nomF=p.nom.slice(k+1)}S.players.forEach((p,i)=>{p.tel='06399800'+pad(i%100)});clubIn=false;ses=null;tab=''}
+      else if(k==='clear'){S.sheets[sheetT].slots=Array(24).fill('');S.sheets[sheetT].pub=false}
+      else if(k.startsWith('delop-'))S.fin.ops=S.fin.ops.filter(x=>x.id!==k.slice(6));
+      else if(k.startsWith('deldl-'))S.dl=S.dl.filter(x=>x.id!==k.slice(6));
+      else if(k.startsWith('delinv-'))S.inv=S.inv.filter(x=>x.id!==k.slice(7));
+      else if(k.startsWith('delad-'))S.admins=S.admins.filter(x=>x.id!==k.slice(6));
+      else if(k.startsWith('delpa-')){paOpen='';const id=k.slice(6);S.partners=S.partners.filter(x=>x.id!==id);if(S.sp===id)S.sp='';for(const e in S.mp)if(S.mp[e]===id)delete S.mp[e]}
+      else if(k.startsWith('delst-')){S.staff=S.staff.filter(x=>x.id!==k.slice(6))}
+      else if(k.startsWith('del-'))S.events=S.events.filter(e=>e.id!==k.slice(4));
+      else if(k.startsWith('drop-')){const c=S.cases.find(c=>c.id===k.slice(5));if(c){c.closed=true;c.pending=false;c.fin=T;c.motif+=' (classé sans suite)'}}
+      else if(k.startsWith('delp-')){const pid=k.slice(5);S.players=S.players.filter(p=>p.id!==pid);for(const t of ['E1','R'])S.sheets[t].slots=S.sheets[t].slots.map(x=>x===pid?'':x);shut()}
+      break}
+    default:return;
+  }
+  commit();
+}
+document.addEventListener('click',ev=>{const el=ev.target.closest('[data-a]');if(!el||el.type==='checkbox')return;act(el.dataset.a,el)});
+document.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.dataset.bud){S.fin.budget[t.dataset.bud]=Math.max(0,+t.value||0);return commit()}
+  if(t.dataset.tarif){const n=Math.max(0,+t.value||0);S.fin.tarif=n;for(const p of S.players)S.cotis[p.id].du=n;return commit()}
+  if(t.dataset.pmode){pmode=t.value;return}
+  if(t.dataset.lic){S.lic[t.dataset.lic]=t.value;return commit()}
+  if(t.dataset.dl){const d=S.dl.find(x=>x.id===t.dataset.dl);if(d){d.done=t.checked;commit()}return}
+  if(t.dataset.etat){const x=S.inv.find(i=>i.id===t.dataset.etat);if(x){x.etat=t.value;commit()}return}
+  if(t.dataset.pret!==undefined&&t.dataset.pret){const x=S.inv.find(i=>i.id===t.dataset.pret);if(x){x.pret=t.value.trim();commit()}return}
+  if(t.dataset.sp){S.sp=t.value;return commit()}
+  if(t.dataset.mp){if(t.value)S.mp[t.dataset.mp]=t.value;else delete S.mp[t.dataset.mp];return commit()}
+  if(t.dataset.up==='plogo'&&t.files&&t.files[0]){const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),N=200,k=Math.min(1,N/Math.max(im.width,im.height));c.width=Math.round(im.width*k)||N;c.height=Math.round(im.height*k)||N;c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{pendLogo=c.toDataURL('image/png')}catch(e){pendLogo=''}const el=document.querySelector('#pl+p.small');if(el)el.textContent='Logo prêt.'};im.src=String(rd.result)};rd.readAsDataURL(t.files[0]);return}
+  if(t.dataset.col){S.brand[t.dataset.col]=t.value;return commit()}
+  if(t.dataset.up==='photo'&&t.files&&t.files[0]){const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),N=192,m=Math.min(im.width,im.height);c.width=c.height=N;c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,N,N);let out='';try{out=c.toDataURL('image/jpeg',.82)}catch(e){}if(out){P(ses.pid).photo=out;flash='Photo mise à jour : elle apparaît maintenant sur ta fiche, côté staff.'}commit()};im.src=String(rd.result)};rd.readAsDataURL(t.files[0]);return}
+  if(t.dataset.up==='logo'&&t.files&&t.files[0]){const f=t.files[0];const rd=new FileReader();rd.onload=()=>{const src=String(rd.result);const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),N=256,k=Math.min(1,N/Math.max(im.width,im.height));c.width=Math.round(im.width*k)||N;c.height=Math.round(im.height*k)||N;c.getContext('2d').drawImage(im,0,0,c.width,c.height);let out=src;try{out=c.toDataURL('image/png')}catch(e){}S.brand.logo=out;extract(out,cc=>{if(cc){S.brand.c1=cc.c1;S.brand.c2=cc.c2}flash='Logo enregistré, couleurs tirées du logo.';commit()})};im.src=src};rd.readAsDataURL(f);return}
+  if(t.dataset.rc){S.rcfg[t.dataset.rc]=t.type==='checkbox'?t.checked:t.value;return commit()}
+  if(t.dataset.a2){if(t.dataset.a2==='posteF')posteF=t.value;else sqPoste=t.value;return render()}
+  if(t.dataset.slot){const sh=sheetOf(sheetT);sh.slots[+t.dataset.slot]=t.value;sh.pub=false;return commit()}
+  if(t.dataset.upd){const c=S.cases.find(c=>c.id===t.dataset.id);if(c){c[t.dataset.upd]=t.value;commit()}return}
+  if(t.type==='checkbox'&&t.dataset.a){const c=S.cases.find(c=>c.id===t.dataset.id);if(!c)return;
+    if(t.dataset.a==='pal'||t.dataset.a==='palj'){const k=+t.dataset.k;c.pal[k]=t.checked;if(t.checked&&t.dataset.a==='palj')note(P(c.pid).nom+' a validé le palier '+(k+1)+' de sa reprise.');if(!t.checked){for(let i=k;i<4;i++)c.pal[i]=false;c.certif=false}}
+    if(t.dataset.a==='certif')c.certif=t.checked;
+    commit()}
+});
+document.addEventListener('submit',ev=>{
+  const f=ev.target;if(!f.dataset.f)return;ev.preventDefault();
+  const v=Object.fromEntries(new FormData(f));
+  switch(f.dataset.f){
+    case 'me':{const p=P(ses.pid);Object.assign(p,{tel:(v.tel||'').trim(),email:(v.email||'').trim(),adr:(v.adr||'').trim(),pied:v.pied||'',tailles:(v.tailles||'').trim(),urg:{nom:(v.unom||'').trim(),lien:(v.ulien||'').trim(),tel:(v.utel||'').trim()}});if(/^\d{4}$/.test(v.pin||''))p.pin=v.pin;flash='Ton compte est à jour.';break}
+    case 'club':{const c=(v.code||'').trim().toUpperCase();if(c&&c===S.brand.code.toUpperCase()){clubIn=true;lerr='';try{localStorage.setItem('cm-club',S.brand.code)}catch(e){}}else lerr='Ce code ne correspond à aucun club. Vérifie-le auprès de ton club.';break}
+    case 'addpa':{const id='pa'+uid();S.partners.push({id,name:v.name.trim(),url:/^https:\/\//.test(v.url||'')?v.url.trim():'',logo:pendLogo,st:'pros',mt:0,ctr:[],contact:'',fin:'',notes:''});pendLogo='';paOpen=id;flash='Partenaire ajouté comme prospect.';break}
+    case 'editpa':{const x=PA(f.dataset.id);if(x){Object.assign(x,{st:v.st,mt:+v.mt||0,fin:v.fin||'',contact:(v.contact||'').trim(),notes:(v.notes||'').trim(),ctr:new FormData(f).getAll('ctr')});flash='Partenaire mis à jour.'}break}
+    case 'addop':{const m=Math.abs(+v.m||0);if(m){S.fin.ops.push({id:uid(),date:v.date||T,lib:v.lib.trim(),cat:v.cat,t:CATI.includes(v.cat)?'in':'out',m});flash='Opération enregistrée.'}break}
+    case 'adddl':S.dl.push({id:uid(),date:v.date,lib:v.lib.trim(),resp:v.resp,done:false});flash='Échéance ajoutée.';break;
+    case 'addinv':S.inv.push({id:uid(),nom:v.nom.trim(),cat:v.cat.trim(),qte:+v.qte||0,min:+v.min||0,etat:'Bon',pret:''});break;
+    case 'addad':{const lg=(v.login||'').trim().toLowerCase();if(S.admins.some(x=>x.login===lg)||S.staff.some(x=>x.login===lg)){flash='Cet identifiant existe déjà.';break}S.admins.push({id:'a'+uid(),nom:v.nom.trim(),role:v.role,login:lg,pin:v.pin});flash='Accès créé : identifiant '+lg+'.';break}
+    case 'addst':{const lg=(v.login||'').trim().toLowerCase();if(S.staff.some(x=>x.login===lg)||S.admins.some(x=>x.login===lg)){flash='Cet identifiant existe déjà.';break}S.staff.push({id:'s'+uid(),nom:v.nom.trim(),role:v.role,login:lg,pin:v.pin});flash='Accès créé : identifiant '+lg+'.';break}
+    case 'brand':{S.brand.name=(v.name||'').trim()||S.brand.name;const c=(v.code||'').trim().toUpperCase();if(/^[A-Z0-9]{4,12}$/.test(c)){S.brand.code=c;try{localStorage.setItem('cm-club',c)}catch(e){}}flash='Nom et code du club enregistrés.';break}
+    case 'ladmin':{const a=S.admins.find(x=>x.login===v.u.trim().toLowerCase()&&x.pin===v.pin);if(a){ses={role:'admin',aid:a.id};tab='';lerr=''}else lerr='Identifiant ou code incorrect.';break}
+    case 'lstaff':{const st=S.staff.find(x=>x.login===v.u.trim().toLowerCase()&&x.pin===v.pin);if(st){ses={role:'staff',sid:st.id};tab='board';lerr='';break}lerr='Identifiant ou code incorrect.';break;}
+    case 'lplayer':{const p=P(v.pid);if(p&&v.pin===p.pin){ses={role:'player',pid:p.id};tab='home';lerr=''}else lerr='Code incorrect pour ce joueur.';break}
+    case 'addev':S.events.push({id:uid(),type:v.type,date:v.date,heure:v.heure||'',heureR:v.type==='match'?'13:30':undefined,lieu:v.lieu||'',adv:v.type==='match'?v.adv||'':'',dom:v.type==='match'?!v.ext:undefined,comp:v.type==='match'?'Régionale 1 · Poule B':undefined,score:null,scoreR:null,rsvp:{}});break;
+    case 'import':{let ok=0,bad=0;for(const l of (v.txt||'').split('\n')){if(!l.trim())continue;const[d,h,lo,...a]=l.split(';').map(x=>x.trim());if(!/^\d{4}-\d{2}-\d{2}$/.test(d||'')||!a.join('')){bad++;continue}const dom=!/^e/i.test(lo||'');const adv=a.join(' ');S.events.push({id:uid(),type:'match',comp:'Régionale 1 · Poule B',date:d,heure:h||'15:00',heureR:'13:30',dom,adv,lieu:dom?'Domicile · Stade municipal':'Chez '+adv,score:null,rsvp:{}});ok++}
+      const ms=S.events.filter(e=>e.type==='match').sort((x,y)=>x.date.localeCompare(y.date));ms.forEach((m,i)=>m.j=i+1);flash=ok+' match(s) importé(s)'+(bad?', '+bad+' ligne(s) ignorée(s)':'')+'.';break}
+    case 'score':{const m=S.events.find(e=>e.id===f.dataset.id);if(m)m[f.dataset.k==='scoreR'?'scoreR':'score']=[+v.a,+v.b];break}
+    case 'savep':{const pid=f.dataset.id;const pv=new FormData(f).getAll('pv');const data={tel:(v.tel||'').trim(),prenom:v.prenom.trim(),nomF:v.nomF.trim(),nom:v.prenom.trim()+' '+v.nomF.trim(),po:v.po.trim(),g:v.g,naiss:v.naiss||'2000-01-01',pin:v.pin||'0000',pv};
+      if(pid)Object.assign(P(pid),data);else S.players.push({id:'p'+uid(),f:[3,3,3,3],...data});shut();break}
+    case 'newcase':{const p=P(v.pid);if(!p)break;const c={id:uid(),pid:p.id,type:v.type,zone:v.zone||(v.type==='commo'?'Tête':'Non précisée'),motif:v.motif||(v.type==='commo'?'Commotion':'Blessure'),date:v.date||T,closed:false};
+      if(v.type==='commo')Object.assign(c,{u19:age(p,c.date)<19,second:!!v.second,pal:[false,false,false,false],certif:false});else Object.assign(c,{g:v.g,retour:v.retour||''});
+      S.cases.push(c);break}
+    case 'check':{const wk=weekKey();S.checks[wk]=S.checks[wk]||{};S.checks[wk][ses.pid]={forme:+v.forme,douleur:(v.douleur||'').trim(),dispo:v.dispo};
+      const p=P(ses.pid);if(+v.forme<=2||v.douleur)note(p.nom+' : forme '+v.forme+'/5'+(v.douleur?', douleur : '+v.douleur.trim():'')+' (point de la semaine).');
+      const m=matchEv();if(m&&v.dispo==='non')m.rsvp[ses.pid]='non';if(m&&v.dispo==='oui'&&!m.rsvp[ses.pid])m.rsvp[ses.pid]='oui';
+      tab='home';flash='Merci, ta réponse est envoyée au staff.';break}
+    case 'report':{const p=P(ses.pid),tete=!!v.tete;S.cases.push({id:uid(),pid:p.id,type:tete?'commo':'bless',zone:tete?'Tête':v.zone,motif:v.motif||'Signalé par le joueur',date:v.date||T,pending:true,closed:false,g:'rep',retour:''});
+      note(p.nom+' signale '+(tete?'un choc à la tête (suspicion de commotion)':'un pépin : '+v.zone)+'. À valider dans l\'infirmerie.');tab='home';flash='Ton signalement est envoyé au staff.';break}
+  }
+  commit();
+});
+veil.addEventListener('click',shut);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
+render();
+}
+</script>
+</body>
+</html>
