@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.cmlogo svg{height:.8em;width:auto;vertical-align:-.04em}.entry-t{line-height:0}.entry-t .cm-s{display:block;width:min(300px,64vw);height:auto;margin:0 auto 22px;color:#F4EFE2}
+html{background:var(--deep)}body.out{background:var(--deep);min-height:100vh;min-height:100dvh}body.out .foot{color:rgba(255,255,255,.62);border-top:1px solid rgba(255,255,255,.14)}body.out .top{border-bottom:0}
 /* VOICE: calme, clair, outil de bord de terrain, rien de clinique
    IDEA: le tableau du vestiaire du vendredi soir, maillots numérotés
    PICTURE: la grille des maillots colorée par statut, la feuille de match à 23 cases
@@ -690,6 +691,7 @@ const app=document.getElementById('app'),dr=document.getElementById('drawer'),ve
 function render(){render0();afterRender()}
 function render0(){
   applyBrand();
+  document.body.classList.toggle('out',!clubIn||!ses);
   if(!clubIn){ses=null;app.innerHTML=codeView();return}
   if(!ses){app.innerHTML=loginView();return}
   if(ses.role==='admin'){
